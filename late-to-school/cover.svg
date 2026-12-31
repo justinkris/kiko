@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900">
+<rect width="1600" height="900" fill="#7fd0f5"/><path d="M0 640H1600V900H0Z" fill="#7cc04f"/>
+<g stroke="#24303a" stroke-width="14" stroke-linejoin="round" stroke-linecap="round">
+<path d="M900 330H1500V650H900Z" fill="#e0705a"/><path d="M1050 330L1200 210L1350 330Z" fill="#8a3a34"/><path d="M1145 500H1255V650H1145Z" fill="#6b4226"/>
+<path d="M950 400H1070V490H950ZM1330 400H1450V490H1330Z" fill="#bfeaff"/>
+<path d="M385 190L340 130M615 190L660 130" fill="none"/><circle cx="500" cy="370" r="215" fill="#e8413c"/><circle cx="500" cy="370" r="165" fill="#fff"/>
+<path d="M500 370V255M500 370L590 420" fill="none" stroke-width="20"/><path d="M400 560L360 640M600 560L640 640" fill="none" stroke-width="26"/></g>
+<text x="800" y="830" font-family="Arial Black, Arial" font-weight="900" font-size="150" text-anchor="middle" fill="#ffd23f" stroke="#12304f" stroke-width="26" paint-order="stroke">LATE TO SCHOOL</text>
+</svg>

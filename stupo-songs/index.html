@@ -1,0 +1,939 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stupo Songs</title>
+<style>
+  /* ===== LOOKS: colors, sizes, and where things go ===== */
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #2b1055; color: #fff; height: 100vh; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Arial Black', Arial, sans-serif;
+    user-select: none; -webkit-user-select: none; touch-action: none;
+  }
+
+  /* The game is always a 16:9 box that fits the window */
+  #game {
+    position: relative; width: min(100vw, 177.78vh); aspect-ratio: 16 / 9;
+    overflow: hidden; container-type: size;
+  }
+  canvas { display: block; }
+  #screen { width: 100%; height: 100%; }
+
+  .page {
+    position: absolute; inset: 0; text-align: center; background: rgba(25,8,55,0.88);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.6cqh;
+  }
+  [hidden] { display: none !important; }
+  h1 { font-size: 9cqh; line-height: 1.1; color: #ffd93d; text-shadow: 0.6cqh 0.6cqh 0 #e0267d; }
+  h2 { font-size: 4cqh; color: #ffd93d; }
+  p { font-size: 2.8cqh; line-height: 1.5; }
+  .row { display: flex; align-items: center; justify-content: center; gap: 1.5cqw; }
+
+  button, input {
+    font-family: inherit; font-size: 3.4cqh; color: #fff;
+    border: 0.6cqh solid #fff; border-radius: 2cqh; padding: 1.2cqh 2cqw;
+  }
+  button { background: #7a3fd1; cursor: pointer; }
+  button:hover, button:focus-visible { border-color: #ffd93d; outline: none; transform: scale(1.04); }
+  button:disabled { opacity: 0.45; cursor: default; transform: none; border-color: #fff; }
+  button small { display: block; font-size: 2.4cqh; margin-top: 0.4cqh; }
+  .go { background: #23863a; }
+  input {
+    background: #fff; color: #2b1055; border-color: #7a3fd1; width: 34cqw; text-align: center;
+    user-select: text; -webkit-user-select: text;
+  }
+  input:focus { border-color: #ffd93d; outline: none; }
+
+  /* Picking a character */
+  .pick { padding: 0.5cqh; background: #4a1d8f; }
+  .pick canvas { width: 9cqw; height: 9cqw; }
+  .pick[aria-pressed="true"], .paint[aria-pressed="true"] { border-color: #ffd93d; box-shadow: 0 0 0 0.6cqh #e0267d; }
+  .pick span { display: block; font-size: 2.2cqh; }
+  #builder { background: rgba(0,0,0,0.35); border-radius: 2cqh; padding: 1.5cqh 2cqw; }
+  #big { width: 17cqw; height: 17cqw; }
+  #parts { display: flex; flex-direction: column; gap: 1.2cqh; }
+  #parts button { font-size: 2.6cqh; }
+  #parts .paint { width: 6cqh; height: 6cqh; border-radius: 50%; padding: 0; }
+
+  /* Writing a song */
+  #lines { display: grid; gap: 1.4cqh; }
+  .line { display: flex; align-items: center; gap: 1cqw; }
+  .line input { width: 52cqw; font-size: 3cqh; text-align: left; }
+  .line button { font-size: 3cqh; padding: 1cqh 1cqw; }
+  .line span { width: 24cqw; font-size: 2.1cqh; text-align: left; }
+  .line .bad { color: #ff9a9a; }
+  .line .good { color: #8dff7a; }
+
+  #friend { width: 17cqw; height: 17cqw; }
+  #quit { position: absolute; top: 2cqh; right: 1.5cqw; font-size: 3cqh; padding: 0.6cqh 1.2cqw; }
+</style>
+</head>
+<body>
+  <div id="game">
+    <canvas id="screen" width="1600" height="900"></canvas>
+    <button id="quit" hidden>Quit</button>
+
+    <!-- Page 1: your name and character -->
+    <div class="page" id="who">
+      <h1>Stupo Songs</h1>
+      <div class="row"><h2>Your name</h2><input id="name" aria-label="Your name" maxlength="12" autocomplete="off" spellcheck="false" placeholder="Type a name"></div>
+      <div class="row" id="picks"></div>
+      <div class="row" id="builder">
+        <canvas id="big" width="340" height="340"></canvas>
+        <div id="parts">
+          <div class="row"><button id="shape"></button><button id="eyes"></button><button id="hat"></button></div>
+          <div class="row" id="paints"></div>
+        </div>
+      </div>
+      <button class="go" id="who-next">Next: write your song</button>
+    </div>
+
+    <!-- Page 2: write your song -->
+    <div class="page" id="write" hidden>
+      <h1>Write Your Song</h1>
+      <div class="row"><h2>Song name</h2><input id="song-name" aria-label="Song name" maxlength="20" autocomplete="off" placeholder="My Silly Song"></div>
+      <div id="lines"></div>
+      <p>Make it silly, and make it rhyme! Every word piece is one note. Stuck? Press 🎲</p>
+      <div class="row"><button id="write-back">Back</button><button class="go" id="write-next">Next: pick a battle</button></div>
+    </div>
+
+    <!-- Page 3: who do you want to battle? -->
+    <div class="page" id="battle" hidden>
+      <h1 id="title">Pick a Battle</h1>
+      <p id="message"></p>
+      <h2>Battle Cooking Kid the robot</h2>
+      <div class="row" id="levels"></div>
+      <h2>Battle a friend</h2>
+      <div class="row"><input id="code" aria-label="Secret code" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Secret code"><button class="go" id="connect">Go!</button></div>
+      <p id="code-help"></p>
+      <p>Press ← ↓ ↑ → (or A S W D, or tap) when a note lands on its circle. Get 8 in a row to throw a PIE!</p>
+      <button id="battle-back">Change my song</button>
+    </div>
+
+    <!-- Page 4: waiting for your friend -->
+    <div class="page" id="lobby" hidden>
+      <h1 id="lobby-title"></h1>
+      <p id="lobby-message"></p>
+      <canvas id="friend" width="340" height="340"></canvas>
+      <button class="go" id="ready">Yes, that's my friend!</button>
+      <div class="row" id="speeds"></div>
+      <button id="leave">Leave</button>
+    </div>
+  </div>
+
+<!-- This helper lets two computers talk to each other -->
+<script src="peerjs.min.js"></script>
+<script>
+  // ===== COOKING KID'S SONGS: change his words here! =====
+  // "miss" and "perfect" say how good he is (0 to 1). "speed" is beats in a minute.
+  const LEVELS = [
+    { name: 'Stinky Soup', level: 'Easy', color: '#23863a', speed: 96, miss: 0.35, perfect: 0.3, lines: [
+      'I put stinky socks in soup', 'I can cook a bowl of mud', 'Taste my tasty toenail stew', "I'm the best cook in the town" ] },
+    { name: 'Wobbly Waffle', level: 'Medium', color: '#c26a00', speed: 112, miss: 0.22, perfect: 0.45, lines: [
+      'My waffle wobbles on my head', 'I fry my eggs in-side a shoe', 'My robot arms can flip and flop', 'Beep boop I am the king of cheese' ] },
+    { name: 'Pickle Party', level: 'Hard', color: '#c1121f', speed: 128, miss: 0.12, perfect: 0.6, lines: [
+      'I put a pickle in my choc-late cake', 'My noodles wiggle like a bunch of worms', 'I am a robot and I never lose', 'My pizza has a hun-dred jelly beans' ] },
+  ];
+  const SPEEDS = [['Slow', 96], ['Medium', 112], ['Fast', 128]];
+
+  // The dice picks from these
+  const IDEAS = [
+    'My dog can dance in under-pants', 'I saw a chicken drive a truck', 'Your nose is full of jelly beans',
+    'My sandwich sings a stinky song', 'A monkey stole my bubble gum', 'I burped so loud I woke the moon',
+    'My socks smell like a cheesy boot', 'I brush my teeth with peanut butter', 'A pickle punched me on the nose',
+    'My grandma beat a shark at chess', 'I wear spaghetti on my head', 'Your hat is just a soggy fish',
+    'My cat can fart the alphabet', 'I rode a potato to the park', 'The toilet sang me happy birthday',
+    'You dance like a wobbly noodle',
+  ];
+
+  // ===== CHARACTERS =====
+  const SHAPES = ['note', 'blob', 'cat', 'ghost', 'toast', 'star'];
+  const EYES = ['silly', 'big', 'one', 'sleepy', 'cool'];
+  const HATS = ['none', 'crown', 'party', 'bow', 'horns', 'chef'];
+  const PAINTS = ['#ff6fb5', '#ff5c5c', '#ffa62b', '#ffe04a', '#69e052', '#3ec9ff', '#a77bff', '#f2efff'];
+  const CHARACTERS = [
+    { name: 'Notey',   shape: 'note',  eyes: 'silly',  hat: 'none',  color: '#ff6fb5' },
+    { name: 'Meowzy',  shape: 'cat',   eyes: 'big',    hat: 'bow',   color: '#ffa62b' },
+    { name: 'Boo',     shape: 'ghost', eyes: 'sleepy', hat: 'party', color: '#f2efff' },
+    { name: 'Toasty',  shape: 'toast', eyes: 'cool',   hat: 'none',  color: '#ffe04a' },
+    { name: 'Blinky',  shape: 'blob',  eyes: 'one',    hat: 'horns', color: '#69e052' },
+    { name: 'Starry',  shape: 'star',  eyes: 'big',    hat: 'crown', color: '#3ec9ff' },
+  ];
+
+  // ===== SETTINGS: easy things to change =====
+  const POINTS = { perfect: 100, good: 60, miss: 0 };
+  const PERFECT_TIME = 0.08;    // seconds away from the circle that still counts as perfect
+  const GOOD_TIME = 0.19;       // seconds away that still counts as good
+  const WRONG_PRESS = 20;       // points you lose for pressing when there is no note
+  const PIE_COMBO = 8;          // hits in a row to throw a pie
+  const PIE_MISS = 0.4;         // how much more Cooking Kid misses with pie on his face
+  const MIN_NOTES = 3, MAX_NOTES = 13;                 // how many notes fit in one line
+  const BASS = [[0, 4], [3, 4], [5, 3], [4, 0]];       // the low notes under each line
+  const LANE_COLORS = ['#ff5fa8', '#3ec9ff', '#69e052', '#ffa62b'];
+  const ARROWS = ['←', '↓', '↑', '→'];
+  const KEYS = { ArrowLeft: 0, ArrowDown: 1, ArrowUp: 2, ArrowRight: 3, KeyA: 0, KeyS: 1, KeyW: 2, KeyD: 3 };
+  const LANE = 100, HIT_Y = 740, FALL = 330;           // lane width, circle height, pixels per second
+  const LANES_X = { foe: 50, you: 1150 };              // where each side's lanes start
+  const PLACE = { foe: 650, you: 950 };                // where each singer stands
+
+  const $ = id => document.getElementById(id);
+  const ctx = $('screen').getContext('2d');
+  let pen = ctx;                                       // the canvas we are drawing on right now
+  const font = size => `900 ${size}px 'Arial Black', Arial, sans-serif`;
+  const pickOne = list => list[Math.floor(Math.random() * list.length)];
+
+  // ===== YOU: your name, character, and song are saved on this computer =====
+  const me = { name: '', song: '', lines: ['', '', '', ''], char: { ...CHARACTERS[0] } };
+  try { Object.assign(me, cleanPlayer(JSON.parse(localStorage.getItem('stupo-songs-me')))); } catch (e) {}
+  let wins = {};
+  try { wins = JSON.parse(localStorage.getItem('stupo-songs-wins')) || {}; } catch (e) {}
+  const keep = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {} };
+  const saveMe = () => keep('stupo-songs-me', me);
+
+  // Only allow things the game knows about. A friend's computer sends us this too, so always check it.
+  function cleanPlayer(p) {
+    const text = (t, size) => typeof t === 'string' ? t.slice(0, size) : '';
+    const c = (p && p.char) || CHARACTERS[0];
+    const known = (list, value) => list.includes(value) ? value : list[0];
+    return {
+      name: text(p && p.name, 12), song: text(p && p.song, 20),
+      lines: [0, 1, 2, 3].map(i => text(p && Array.isArray(p.lines) && p.lines[i], 60)),
+      char: { shape: known(SHAPES, c.shape), eyes: known(EYES, c.eyes), hat: known(HATS, c.hat), color: known(PAINTS, c.color) },
+    };
+  }
+
+  // ===== WORDS INTO NOTES =====
+  // Break a word into the pieces you sing: "stinky" becomes "stin" + "ky".
+  // If the game breaks a word in a funny place, put your own "-" in it, like "un-der-pants".
+  function splitWord(word) {
+    if (/[^-]-[^-]/.test(word)) return word.split('-').filter(Boolean);
+    const sounds = [...word.matchAll(/(?!^y)[aeiouy]+/gi)].map(m => ({ from: m.index, to: m.index + m[0].length }));
+    const quietE = /[^aeiouy](e|es|ed)[^a-z]*$/i.test(word) && !/([^aeiouyl]le[sd]?|[sxzcg]es|[cs]hes|[td]ed)[^a-z]*$/i.test(word);
+    if (quietE && sounds.length > 1) sounds.pop();
+    const pieces = [];
+    let start = 0;
+    for (let i = 0; i + 1 < sounds.length; i++) {
+      const from = sounds[i].to, to = sounds[i + 1].from, middle = word.slice(from, to).toLowerCase();
+      const last = i + 2 === sounds.length;
+      let cut = from + (middle.length > 1 ? 1 : 0);
+      if (/^(th|sh|ch|ph)$/.test(middle)) cut = from;
+      if (middle === 'ck') cut = to;
+      if (/^.(th|sh|ch|ph|ck)./.test(middle)) cut = from + 3;
+      if (last && middle.length > 1 && /[^aeiouyl]le[sd]?[^a-z]*$/i.test(word)) cut = middle === 'ckl' ? to - 1 : to - 2;
+      pieces.push(word.slice(start, cut));
+      start = cut;
+    }
+    pieces.push(word.slice(start));
+    return pieces;
+  }
+  // "join" means the next piece is part of the same word
+  const splitLine = line => line.trim().split(/\s+/).filter(Boolean).flatMap(word =>
+    splitWord(word).map((text, i, all) => ({ text, join: i < all.length - 1 })));
+  const lineFits = line => { const n = splitLine(line).length; return n >= MIN_NOTES && n <= MAX_NOTES; };
+
+  // When to sing each piece: one on every beat, then squeeze extra ones in between
+  function beatsFor(count) {
+    const beats = [];
+    for (let i = 0; i < Math.min(count, 7); i++) beats.push(i);
+    return beats.concat([2.5, 0.5, 4.5, 1.5, 3.5, 5.5].slice(0, Math.max(0, count - 7))).sort((a, b) => a - b);
+  }
+  // The letters you write make the tune, so every song sounds different!
+  function tuneFor(pieces, lineNumber) {
+    let step = [0, 4, 2, 7][lineNumber];
+    return pieces.map((piece, i) => {
+      if (i) {
+        const sum = [...piece.text.toLowerCase()].reduce((total, letter) => total + letter.codePointAt(0), 0);
+        const move = [1, 2, -1, -2, 1, -1][sum % 6];
+        step += step + move < 0 || step + move > 7 ? -move : move;
+      }
+      return step;
+    });
+  }
+
+  // ===== SOUND: everything is made by the computer, no sound files =====
+  let audio, speaker, noise;
+  function wakeSound() {
+    if (!audio) {
+      audio = new (window.AudioContext || window.webkitAudioContext)();
+      speaker = audio.createGain();
+      speaker.gain.value = 0.5;
+      speaker.connect(audio.destination);
+      noise = audio.createBuffer(1, audio.sampleRate / 5, audio.sampleRate);
+      const data = noise.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    }
+    audio.resume();
+  }
+
+  let song = null, notes = [], startAt = 0, nextBeat = 0;
+  let score, combo, bestCombo, pied, pies, pops, shake, press = [0, 0, 0, 0];
+  let mouth = { foe: 0, you: 0 };
+
+  // The sound clock keeps the notes and the music together
+  const now = () => audio.currentTime;
+  const heard = () => now() - (audio.outputLatency || 0);
+  const beatLength = () => 60 / song.speed;
+  const timeOf = beat => startAt + beat * beatLength();
+  const beatNow = () => (heard() - startAt) / beatLength();
+  const pitch = step => 261.63 * 2 ** (([0,2,4,5,7,9,11][step % 7] + 12 * Math.floor(step / 7)) / 12);
+
+  function tone(type, from, to, when, length, loud, filter) {
+    const o = audio.createOscillator(), g = audio.createGain(), f = audio.createBiquadFilter();
+    when = Math.max(when, now());
+    o.type = type;
+    o.frequency.setValueAtTime(from, when);
+    o.frequency.exponentialRampToValueAtTime(to, when + Math.min(length, 0.12));
+    f.frequency.value = filter || 8000;
+    g.gain.setValueAtTime(0.0001, when);
+    g.gain.exponentialRampToValueAtTime(loud, when + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, when + length);
+    o.connect(f).connect(g).connect(speaker);
+    o.start(when); o.stop(when + length + 0.02);
+  }
+  function hiss(when, length, loud) {
+    const s = audio.createBufferSource(), g = audio.createGain();
+    when = Math.max(when, now());
+    s.buffer = noise;
+    g.gain.setValueAtTime(loud, when);
+    g.gain.exponentialRampToValueAtTime(0.0001, when + length);
+    s.connect(g).connect(speaker);
+    s.start(when); s.stop(when + length);
+  }
+  const robotSings = (step, when) => tone('square', pitch(step) / 2 * 0.94, pitch(step) / 2, when, 0.32, 0.22, 1400);
+  const personSings = step => {
+    tone('triangle', pitch(step) * 0.9, pitch(step), now(), 0.35, 0.5);
+    tone('sawtooth', pitch(step) * 0.9, pitch(step), now(), 0.3, 0.08, 2500);
+  };
+  const oops = when => tone('sawtooth', 130, 70, when, 0.2, 0.18, 700);
+
+  // The drums and bass for one beat
+  function playBeat(beat) {
+    const when = timeOf(beat);
+    if (when < now() - 0.3) return;                     // too late, skip it
+    if (beat < 0) return tone('square', beat === -1 ? 880 : 440, beat === -1 ? 880 : 440, when, 0.12, 0.15);
+    if (beat >= 64) return;
+    if (beat % 2 === 0) tone('sine', 150, 45, when, 0.22, 0.7);
+    else hiss(when, 0.13, 0.22);
+    hiss(when + beatLength() / 2, 0.04, 0.1);
+    const bass = BASS[Math.floor(beat / 16)][Math.floor(beat % 8 / 4)];
+    tone('triangle', pitch(bass) / 4, pitch(bass) / 4, when, beatLength() * 0.8, 0.5);
+  }
+
+  // ===== PLAYING: a battle is 4 lines each, taking turns, 8 beats a turn =====
+  // foe is who you battle: { name, song, lines, char } and a robot also has miss and perfect
+  function startBattle(foe, speed, youFirst, wait = 0) {
+    wakeSound();
+    song = { foe, speed, order: youFirst ? ['you', 'foe'] : ['foe', 'you'], friend: !foe.robot, words: { you: [], foe: [] } };
+    notes = [];
+    for (const side of ['you', 'foe']) {
+      (side === 'you' ? me : foe).lines.forEach((text, line) => {
+        const pieces = splitLine(text), beats = beatsFor(pieces.length), tune = tuneFor(pieces, line);
+        song.words[side].push({ pieces, beats });
+        // A line is worth the same however many notes it has, so long songs are not a cheat
+        pieces.forEach((piece, n) => notes.push({
+          side, line, n, step: tune[n], lane: tune[n] % 4, worth: 7 / pieces.length,
+          beat: line * 16 + song.order.indexOf(side) * 8 + beats[n], result: null,
+        }));
+      });
+    }
+    score = { foe: 0, you: 0 }; combo = { foe: 0, you: 0 }; pied = { foe: 0, you: 0 }; mouth = { foe: 0, you: 0 };
+    bestCombo = 0; pies = []; pops = []; shake = { foe: 0, you: 0 };
+    startAt = now() + 0.5 + wait + 4 * beatLength();
+    nextBeat = -4;
+    show(null);
+  }
+
+  // Whose turn is it?
+  const turnAt = beat => beat < -0.5 ? null : song.order[Math.floor((beat + 0.5) / 8) % 2];
+
+  function finish(note, result) {
+    const side = note.side;
+    note.result = result;
+    score[side] += POINTS[result] * note.worth;
+    const x = LANES_X[side] + (note.lane + 0.5) * LANE;
+    pops = pops.filter(p => p.x !== x);                 // only one label at a time in each lane
+    pops.push({ x, y: HIT_Y - 70, text: { perfect: 'PERFECT!', good: 'good', miss: 'miss' }[result], color: { perfect: '#ffd93d', good: '#fff', miss: '#ff8080' }[result], age: 0 });
+    if (result !== 'miss') mouth[side] = 1;
+    combo[side] = result === 'miss' ? 0 : combo[side] + 1;
+    if (side === 'you') {
+      bestCombo = Math.max(bestCombo, combo.you);
+      if (song.friend) send({ t: 'note', line: note.line, n: note.n, result });
+    }
+    // Cooking Kid is too busy cooking to throw pies, but your friend can!
+    if ((side === 'you' || song.friend) && combo[side] && combo[side] % PIE_COMBO === 0) pies.push({ to: side === 'you' ? 'foe' : 'you', age: 0 });
+  }
+
+  function wrongPress(side) {
+    oops(now());
+    score[side] = Math.max(0, score[side] - WRONG_PRESS);
+    combo[side] = 0;
+  }
+
+  function hit(lane) {
+    if (!song) return;
+    press[lane] = 1;
+    const time = heard();
+    const away = n => Math.abs(timeOf(n.beat) - time);
+    const note = notes.filter(n => n.side === 'you' && !n.result && n.lane === lane && away(n) <= GOOD_TIME)
+                      .sort((a, b) => away(a) - away(b))[0];
+    if (note) {
+      personSings(note.step);
+      return finish(note, away(note) <= PERFECT_TIME ? 'perfect' : 'good');
+    }
+    if (turnAt(beatNow()) !== 'you' || beatNow() > 63.5) return;   // not your turn, so no harm done
+    wrongPress('you');
+    if (song.friend) send({ t: 'wrong' });
+  }
+
+  function robotTurn(note) {
+    const miss = song.foe.miss + (pied.foe ? PIE_MISS : 0), luck = Math.random();
+    note.plan = luck < miss ? 'miss' : luck < miss + song.foe.perfect ? 'perfect' : 'good';
+    if (note.plan === 'miss') oops(timeOf(note.beat));
+    else robotSings(note.step, timeOf(note.beat));
+  }
+
+  function splat(side) {
+    // The pie stays on until the end of their next turn
+    const turn = song.order.indexOf(side) * 8;
+    pied[side] = Math.max(0, Math.ceil((beatNow() - 1 - turn) / 16)) * 16 + turn + 7.5;
+    shake[side] = 1;
+    hiss(now(), 0.2, 0.6);
+    pops.push({ x: PLACE[side], y: 330, text: 'SPLAT!', color: '#fff', age: 0, big: true });
+  }
+
+  function update(dt) {
+    const time = heard(), beat = beatNow();
+    // Get the music ready a tiny bit early so it never stutters
+    while (timeOf(nextBeat) < now() + 0.15) playBeat(nextBeat++);
+    for (const n of notes) {
+      if (n.result) continue;
+      const at = timeOf(n.beat);
+      if (n.side === 'you') { if (time > at + GOOD_TIME) finish(n, 'miss'); }
+      else if (!song.friend) {
+        if (!n.plan && at < now() + 0.1) robotTurn(n);
+        if (n.plan && time >= at) finish(n, n.plan);
+      }
+    }
+    for (const p of pies) { p.age += dt / 0.6; if (p.age >= 1) splat(p.to); }
+    pies = pies.filter(p => p.age < 1);
+    for (const side in pied) if (pied[side] && beat > pied[side]) pied[side] = 0;
+    // If a friend's last notes are still on their way, wait a few seconds for them
+    if (beat > 64 && (notes.every(n => n.result) || time > timeOf(64) + 8)) endBattle();
+  }
+
+  function endBattle() {
+    const you = Math.round(score.you), foe = Math.round(score.foe), won = you > foe;
+    const { friend } = song, name = song.foe.name;
+    if (won) [0, 2, 4, 7].forEach((s, i) => tone('triangle', pitch(s), pitch(s), now() + i * 0.13, 0.35, 0.4));
+    else [4, 2, 0].forEach((s, i) => robotSings(s, now() + i * 0.2));
+    if (won && !friend) { wins[song.foe.song] = true; keep('stupo-songs-wins', wins); }
+    song = null;
+    const title = won ? 'You win!' : you === foe ? "It's a tie!" : `${name} wins!`;
+    const message = `${me.name} ${you}  •  ${name} ${foe}  •  Your best combo ${bestCombo}`;
+    if (friend) showLobby(title, message); else showBattles(title, message);
+  }
+
+  // ===== TWO PLAYERS: the first computer to use a code waits, the second one joins it =====
+  let peer = null, link = null, friend = null, host = false, iAmReady = false, friendReady = false, giveUp = 0, pinged = null;
+  const send = message => { if (link && link.open) link.send(message); };
+
+  function hangUp() {
+    clearTimeout(giveUp);
+    const old = peer;
+    peer = link = friend = pinged = null;
+    iAmReady = friendReady = false;
+    if (old) old.destroy();
+  }
+  function stopFriend(message) {
+    hangUp();
+    song = null;
+    showBattles('Pick a Battle', message);
+  }
+
+  function useCode() {
+    const code = $('code').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    $('code').value = code;
+    if (code.length < 5) { $('code-help').textContent = 'Your code needs at least 5 letters or numbers.'; return; }
+    if (!window.Peer) { $('code-help').textContent = 'The peerjs.min.js file is missing, so friends cannot join.'; return; }
+    wakeSound();
+    hangUp();
+    const id = 'stupo-songs-' + code;
+    host = true;
+    const mine = peer = new Peer(id);
+    showLobby('Waiting for a friend...', `Tell your friend the secret code: ${code}`);
+    mine.on('connection', c => {
+      if (peer !== mine) return;
+      if (link && link.open) { c.on('open', () => c.close()); return; }   // only two can play
+      useLink(c);
+    });
+    mine.on('error', e => {
+      if (peer !== mine) return;
+      if (e.type === 'unavailable-id') joinFriend(id);        // someone is already waiting with this code
+      else if (!link) stopFriend('Could not connect. Check the internet and try again.');
+    });
+  }
+
+  function joinFriend(id) {
+    hangUp();
+    host = false;
+    const mine = peer = new Peer(), sorry = 'Could not reach your friend. Wait a minute, then both try the code again.';
+    showLobby('Finding your friend...', 'Hang on!');
+    giveUp = setTimeout(() => stopFriend(sorry), 20000);
+    mine.on('open', () => { if (peer === mine) useLink(mine.connect(id, { reliable: true })); });
+    mine.on('error', () => { if (peer === mine && !friend) stopFriend(sorry); });
+  }
+
+  function useLink(c) {
+    link = c;
+    c.on('open', () => c.send({ t: 'hi', player: me }));
+    c.on('data', data => { if (link === c && data && typeof data === 'object') hear(data); });
+    c.on('close', () => {
+      if (link !== c) return;
+      stopFriend(friend ? `${friend.name} left.` : 'Your friend left, or two people are already using that code.');
+    });
+  }
+
+  // A message came from the other computer
+  function hear(m) {
+    if (m.t === 'hi' && !friend) {
+      const p = cleanPlayer(m.player);
+      if (!p.name || !p.lines.every(lineFits)) return stopFriend('Your friend has a different version of the game.');
+      clearTimeout(giveUp);
+      friend = p;
+      showLobby(`${p.name} is here!`, 'Is this your friend? If you do not know them, press Leave.');
+    }
+    if (!friend) return;
+    if (m.t === 'ready') { friendReady = true; if (!song) drawLobby(); }
+    if (m.t === 'ping' && !host) send({ t: 'pong' });
+    if (m.t === 'pong' && host && pinged && !song) {
+      // Start a tiny bit later than our message, so both computers start together
+      const trip = Math.min(1, (performance.now() - pinged.at) / 1000), speed = pinged.speed;
+      pinged = null;
+      send({ t: 'go', speed });
+      startBattle(friend, speed, true, trip / 2);
+    }
+    if (m.t === 'go' && !host && iAmReady && SPEEDS.some(s => s[1] === m.speed)) startBattle(friend, m.speed, false);
+    if (!song || !song.friend) return;
+    if (m.t === 'wrong') wrongPress('foe');
+    if (m.t === 'note' && Object.hasOwn(POINTS, m.result)) {
+      const note = notes.find(n => n.side === 'foe' && n.line === m.line && n.n === m.n && !n.result);
+      if (!note) return;
+      if (m.result !== 'miss') personSings(note.step);
+      finish(note, m.result);
+    }
+  }
+  addEventListener('pagehide', hangUp);
+
+  // ===== THE PAGES =====
+  function show(page) {
+    for (const p of document.querySelectorAll('.page')) p.hidden = p.id !== page;
+    $('quit').hidden = page !== null;
+    if (document.activeElement) document.activeElement.blur();
+  }
+  function button(text, small, color, click) {
+    const b = document.createElement('button');
+    b.textContent = text;
+    if (small) { const s = document.createElement('small'); s.textContent = small; b.append(s); }
+    b.style.background = color;
+    b.onclick = click;
+    return b;
+  }
+
+  // Page 1: name and character
+  const same = (a, b) => ['shape', 'eyes', 'hat', 'color'].every(k => a[k] === b[k]);
+  let building = !CHARACTERS.some(c => same(c, me.char));
+  function portrait(canvas, char) {
+    pen = canvas.getContext('2d');
+    pen.clearRect(0, 0, canvas.width, canvas.height);
+    pen.save();
+    pen.scale(canvas.width / 340, canvas.height / 340);
+    pen.translate(160, 320);
+    drawCharacter(char, 0.4);
+    pen.restore();
+    pen = ctx;
+  }
+  function showWho() {
+    const options = [...CHARACTERS, { ...me.char, name: '🎨 Custom' }];
+    $('picks').replaceChildren(...options.map((c, i) => {
+      const custom = i === CHARACTERS.length, b = document.createElement('button');
+      const canvas = document.createElement('canvas'), label = document.createElement('span');
+      canvas.width = canvas.height = 170;
+      portrait(canvas, c);
+      label.textContent = c.name;
+      b.className = 'pick';
+      b.setAttribute('aria-pressed', custom ? building : !building && same(c, me.char));
+      b.append(canvas, label);
+      b.onclick = () => { building = custom; me.char = cleanPlayer({ char: c }).char; saveMe(); showWho(); };
+      return b;
+    }));
+    $('builder').hidden = !building;
+    portrait($('big'), me.char);
+    for (const [id, list] of [['shape', SHAPES], ['eyes', EYES], ['hat', HATS]]) {
+      $(id).textContent = `${id}: ${me.char[id]} ▶`;
+      $(id).onclick = () => { me.char[id] = list[(list.indexOf(me.char[id]) + 1) % list.length]; saveMe(); showWho(); };
+    }
+    $('paints').replaceChildren(...PAINTS.map((color, i) => {
+      const b = button('', '', color, () => { me.char.color = color; saveMe(); showWho(); });
+      b.className = 'paint';
+      b.setAttribute('aria-label', 'Color ' + (i + 1));
+      b.setAttribute('aria-pressed', color === me.char.color);
+      return b;
+    }));
+    show('who');
+  }
+  $('name').value = me.name;
+  $('name').oninput = () => { me.name = $('name').value.trim(); saveMe(); };
+  $('who-next').onclick = () => {
+    if (me.name) return showWrite();
+    $('name').placeholder = 'You need a name!';
+    $('name').focus();
+  };
+
+  // Page 2: write your song
+  const lineBoxes = me.lines.map((text, i) => {
+    const row = document.createElement('div'), input = document.createElement('input'), hint = document.createElement('span');
+    row.className = 'line';
+    input.maxLength = 60; input.value = text; input.autocomplete = 'off';
+    input.placeholder = `Line ${i + 1}`;
+    input.setAttribute('aria-label', `Line ${i + 1}`);
+    input.oninput = () => { me.lines[i] = input.value; saveMe(); checkSong(); };
+    const dice = button('🎲', '', '#7a3fd1', () => {
+      input.value = pickOne(IDEAS.filter(idea => !me.lines.includes(idea)));
+      input.oninput();
+    });
+    dice.setAttribute('aria-label', `Idea for line ${i + 1}`);
+    row.append(input, dice, hint);
+    $('lines').append(row);
+    return { input, hint };
+  });
+  function checkSong() {
+    lineBoxes.forEach(({ hint }, i) => {
+      const pieces = splitLine(me.lines[i]), fits = lineFits(me.lines[i]);
+      hint.className = fits ? 'good' : 'bad';
+      hint.textContent = fits ? pieces.map(p => p.text + (p.join ? '·' : ' ')).join('')
+        : pieces.length > MAX_NOTES ? 'Too long!' : pieces.length ? 'Too short!' : 'Write something!';
+    });
+    $('write-next').disabled = !me.lines.every(lineFits);
+  }
+  function showWrite() { checkSong(); show('write'); }
+  $('song-name').value = me.song;
+  $('song-name').oninput = () => { me.song = $('song-name').value.trim(); saveMe(); };
+  $('write-back').onclick = showWho;
+  $('write-next').onclick = () => showBattles();
+
+  // Page 3: pick a battle
+  function showBattles(title = 'Pick a Battle', message = '') {
+    $('title').textContent = title;
+    $('message').textContent = message;
+    $('message').hidden = !message;
+    $('code-help').textContent = 'Make up a secret code. You and your friend both type the same one!';
+    $('levels').replaceChildren(...LEVELS.map(l => button(l.name, l.level + (wins[l.name] ? ' ⭐ Beaten!' : ''), l.color,
+      () => startBattle({ robot: true, name: 'Cooking Kid', song: l.name, lines: l.lines, miss: l.miss, perfect: l.perfect }, l.speed, false))));
+    show('battle');
+  }
+  $('battle-back').onclick = showWrite;
+  $('connect').onclick = useCode;
+  $('code').onkeydown = e => { if (e.key === 'Enter') useCode(); };
+
+  // Page 4: waiting with your friend
+  function drawLobby() {
+    $('friend').hidden = !friend;
+    if (friend) portrait($('friend'), friend.char);
+    $('ready').hidden = !friend || iAmReady;
+    $('speeds').hidden = !friend || !iAmReady;
+    if (host && friendReady) $('speeds').replaceChildren(...SPEEDS.map(([name, speed], i) =>
+      button('Start!', name, LEVELS[i].color, () => { pinged = { at: performance.now(), speed }; send({ t: 'ping' }); })));
+    else if (friend) {
+      const p = document.createElement('p');
+      p.textContent = host ? `Waiting for ${friend.name} to say yes...` : `Waiting for ${friend.name} to press Start...`;
+      $('speeds').replaceChildren(p);
+    }
+  }
+  function showLobby(title, message) {
+    $('lobby-title').textContent = title;
+    $('lobby-message').textContent = message;
+    drawLobby();
+    show('lobby');
+  }
+  $('ready').onclick = () => { iAmReady = true; send({ t: 'ready' }); drawLobby(); };
+  $('leave').onclick = () => stopFriend('');
+
+  function quit() {
+    if (song && song.friend) return stopFriend('');
+    song = null;
+    showBattles();
+  }
+  $('quit').onclick = quit;
+
+  // ===== DRAWING =====
+  function box(x, y, w, h, r, color) { pen.fillStyle = color; pen.beginPath(); pen.roundRect(x, y, w, h, r); pen.fill(); }
+  function oval(x, y, rx, ry, color) { pen.fillStyle = color; pen.beginPath(); pen.ellipse(x, y, rx, ry, 0, 0, 7); pen.fill(); }
+  function poly(points, color) { pen.fillStyle = color; pen.beginPath(); points.forEach(p => pen.lineTo(...p)); pen.closePath(); pen.fill(); }
+  function words(text, x, y, size, color, align = 'center') {
+    pen.font = font(size); pen.textAlign = align; pen.textBaseline = 'middle';
+    pen.lineWidth = size / 5; pen.lineJoin = 'round'; pen.strokeStyle = '#1b0a38';
+    pen.strokeText(text, x, y);
+    pen.fillStyle = color; pen.fillText(text, x, y);
+  }
+
+  function drawKitchen() {
+    pen.fillStyle = '#4a1d8f'; pen.fillRect(0, 0, 1600, 900);
+    pen.fillStyle = '#5a28a8';
+    for (let y = 0; y < 9; y++) for (let x = y % 2; x < 16; x += 2) pen.fillRect(x * 100, y * 80, 100, 80);
+    box(-20, 700, 1640, 220, 0, '#2b1055');
+    box(470, 690, 660, 30, 10, '#ff9f1c');
+  }
+
+  // Cooking Kid: a robot in a chef hat with a spoon
+  function drawRobot(open) {
+    box(-55, -40, 35, 40, 8, '#6b7a8f'); box(20, -40, 35, 40, 8, '#6b7a8f');
+    box(-125, -165, 50, 26, 13, '#8fa1b8');
+    box(75, -165 - open * 25, 50, 26, 13, '#8fa1b8');
+    box(112, -270 - open * 25, 12, 120, 6, '#b5793c');
+    oval(118, -280 - open * 25, 22, 30, '#b5793c');
+    box(-80, -185, 160, 150, 22, '#a9bbd1');
+    box(-52, -165, 104, 125, 14, '#fff');
+    words('CK', 0, -105, 40, '#ff5c5c');
+    box(-95, -345, 190, 150, 32, '#c4d3e6');
+    box(-78, -325, 156, 112, 22, '#17233a');
+    for (const x of [-36, 36]) { oval(x, -285, 20, 20, '#4de1ff'); oval(x, -285, 8, 8, '#fff'); }
+    box(-30, -245 - open * 8, 60, 8 + open * 24, 8, '#ffd93d');
+    pen.save(); pen.translate(0, -340); drawHat('chef'); pen.restore();
+  }
+
+  // Everyone else is made of a shape, eyes, a hat, and a color
+  function drawCharacter(char, open) {
+    const color = char.color;
+    let top = -175;                                     // where the hat sits
+    if (char.shape === 'note') {
+      pen.fillStyle = color;
+      pen.beginPath(); pen.moveTo(66, -90); pen.lineTo(66, -300); pen.quadraticCurveTo(160, -285, 150, -185);
+      pen.quadraticCurveTo(130, -230, 90, -225); pen.lineTo(90, -90); pen.fill();
+      oval(0, -85, 105, 85, color); top = -160;
+    }
+    if (char.shape === 'blob') { oval(0, -95, 100, 95, color); oval(-50, -10, 34, 14, color); oval(50, -10, 34, 14, color); top = -180; }
+    if (char.shape === 'cat') {
+      poly([[-95, -100], [-88, -215], [-20, -165]], color); poly([[95, -100], [88, -215], [20, -165]], color);
+      poly([[-80, -145], [-78, -190], [-48, -165]], '#ffc1dc'); poly([[80, -145], [78, -190], [48, -165]], '#ffc1dc');
+      oval(0, -90, 105, 90, color); top = -170;
+    }
+    if (char.shape === 'ghost') {
+      pen.fillStyle = color; pen.beginPath(); pen.moveTo(-90, 0); pen.lineTo(-90, -110);
+      pen.arc(0, -110, 90, Math.PI, 0); pen.lineTo(90, 0);
+      for (let i = 0; i < 3; i++) pen.quadraticCurveTo(60 - i * 60, -45, 30 - i * 60, 0);
+      pen.fill(); top = -190;
+    }
+    if (char.shape === 'toast') {
+      box(-92, -150, 184, 150, 22, '#a8622b'); oval(-48, -150, 56, 42, '#a8622b'); oval(48, -150, 56, 42, '#a8622b');
+      box(-78, -145, 156, 132, 16, color); oval(-42, -146, 44, 30, color); oval(42, -146, 44, 30, color); top = -182;
+    }
+    if (char.shape === 'star') {
+      poly([...Array(10)].map((_, i) => {
+        const a = i * Math.PI / 5, r = i % 2 ? 78 : 132;
+        return [Math.sin(a) * r, -105 - Math.cos(a) * r];
+      }), color); top = -205;
+    }
+    drawEyes(char.eyes);
+    oval(0, -48, 24 + open * 10, 7 + open * 20, '#5a0f33');
+    if (char.shape === 'cat') {
+      pen.strokeStyle = '#5a0f33'; pen.lineWidth = 4; pen.beginPath();
+      for (const s of [-1, 1]) for (const y of [-14, 4]) { pen.moveTo(s * 55, -62 + y / 2); pen.lineTo(s * 118, -66 + y * 1.6); }
+      pen.stroke();
+    }
+    pen.save(); pen.translate(0, top + 8); drawHat(char.hat); pen.restore();
+  }
+
+  function drawEyes(kind) {
+    const eye = (x, y, r, p) => { oval(x, y, r, r, '#fff'); oval(x + p, y + 3, r * 0.45, r * 0.45, '#222'); };
+    if (kind === 'silly') { eye(-34, -112, 24, -4); eye(32, -116, 31, -7); }
+    if (kind === 'big') {
+      eye(-34, -112, 30, 4); eye(34, -112, 30, -4);
+      oval(-36, -118, 6, 6, '#fff'); oval(24, -118, 6, 6, '#fff');
+    }
+    if (kind === 'one') eye(0, -115, 42, 0);
+    if (kind === 'sleepy') for (const x of [-34, 34]) {
+      eye(x, -110, 25, 0);
+      pen.fillStyle = '#7a5aa8'; pen.beginPath(); pen.arc(x, -110, 26, Math.PI, 0); pen.fill();
+    }
+    if (kind === 'cool') {
+      box(-70, -132, 64, 42, 14, '#222'); box(6, -132, 64, 42, 14, '#222'); box(-20, -128, 40, 10, 4, '#222');
+      poly([[-58, -124], [-42, -124], [-54, -104], [-62, -104]], '#6f7fa8'); poly([[18, -124], [34, -124], [22, -104], [14, -104]], '#6f7fa8');
+    }
+  }
+
+  // Hats are drawn with their bottom at 0
+  function drawHat(kind) {
+    if (kind === 'chef') {
+      box(-70, -50, 140, 55, 8, '#fff');
+      oval(-58, -65, 42, 36, '#fff'); oval(58, -65, 42, 36, '#fff'); oval(0, -82, 52, 44, '#fff');
+      pen.fillStyle = '#d9d9e6'; pen.fillRect(-70, -12, 140, 7);
+    }
+    if (kind === 'crown') {
+      poly([[-55, 8], [-62, -60], [-30, -28], [0, -72], [30, -28], [62, -60], [55, 8]], '#ffc400');
+      oval(0, -12, 9, 9, '#e0267d'); oval(-32, -8, 7, 7, '#3ec9ff'); oval(32, -8, 7, 7, '#3ec9ff');
+    }
+    if (kind === 'party') {
+      poly([[-45, 8], [0, -95], [45, 8]], '#e0267d');
+      oval(-12, -14, 8, 8, '#ffd93d'); oval(14, -28, 8, 8, '#3ec9ff'); oval(-2, -52, 7, 7, '#69e052'); oval(0, -97, 14, 14, '#ffd93d');
+    }
+    if (kind === 'bow') { poly([[0, -8], [-55, -42], [-55, 24]], '#e0267d'); poly([[0, -8], [55, -42], [55, 24]], '#e0267d'); oval(0, -8, 16, 16, '#ff8cc3'); }
+    if (kind === 'horns') for (const s of [-1, 1]) {
+      pen.fillStyle = '#c1121f'; pen.beginPath(); pen.moveTo(s * 25, 12); pen.quadraticCurveTo(s * 45, -15, s * 78, -58);
+      pen.quadraticCurveTo(s * 88, 0, s * 66, 34); pen.fill();
+    }
+  }
+
+  function drawSinger(side, bounce) {
+    const wobble = song ? shake[side] : 0, foe = song && song.foe;
+    pen.save();
+    pen.translate(PLACE[side] + Math.sin(wobble * 40) * wobble * 15, 690);
+    pen.scale(1 + bounce * 0.03, 1 - bounce * 0.05);
+    const robot = side === 'foe' && (!foe || foe.robot);
+    if (robot) drawRobot(mouth.foe);
+    else drawCharacter(side === 'you' ? me.char : foe.char, mouth[side]);
+    if (song && pied[side]) {
+      if (!robot) pen.translate(0, 170);
+      oval(-10, -285, 78, 52, '#fff3d6'); oval(38, -255, 38, 34, '#fff3d6'); oval(-55, -235, 20, 34, '#fff3d6');
+      oval(-20, -300, 16, 12, '#e0267d'); oval(28, -272, 13, 11, '#e0267d');
+    }
+    pen.restore();
+    words(side === 'you' ? me.name || 'You' : foe ? foe.name : 'Cooking Kid', PLACE[side], 745, 30, '#fff');
+  }
+
+  function drawLanes(side, myTurn, time) {
+    const left = LANES_X[side], see = myTurn ? 1 : 0.55;
+    pen.globalAlpha = see;
+    box(left - 10, 120, LANE * 4 + 20, 770, 20, 'rgba(15,5,40,0.75)');
+    for (let i = 0; i < 4; i++) {
+      const x = left + (i + 0.5) * LANE, glow = side === 'you' ? press[i] : 0;
+      pen.lineWidth = 7; pen.strokeStyle = LANE_COLORS[i];
+      pen.beginPath(); pen.arc(x, HIT_Y, 42 - glow * 5, 0, 7);
+      pen.fillStyle = `rgba(255,255,255,${0.1 + glow * 0.5})`; pen.fill(); pen.stroke();
+      pen.globalAlpha = see * 0.6; words(ARROWS[i], x, HIT_Y, 40, '#fff'); pen.globalAlpha = see;
+    }
+    pen.save();
+    pen.beginPath(); pen.rect(left - 10, 120, LANE * 4 + 20, 770); pen.clip();
+    for (const n of notes) {
+      if (n.side !== side || (n.result && n.result !== 'miss')) continue;
+      const y = HIT_Y - (timeOf(n.beat) - time) * FALL;
+      if (y < 70 || y > 950) continue;
+      const x = left + (n.lane + 0.5) * LANE;
+      pen.globalAlpha = n.result ? 0.3 : 1;
+      oval(x, y, 40, 40, '#fff'); oval(x, y, 34, 34, LANE_COLORS[n.lane]);
+      words(ARROWS[n.lane], x, y, 40, '#fff');
+    }
+    // A pie from your friend hides part of your lanes!
+    if (side === 'you' && pied.you) {
+      pen.globalAlpha = 1;
+      for (const [x, y, rx, ry] of [[110, 300, 130, 90], [290, 330, 140, 100], [200, 420, 150, 80], [70, 440, 50, 70], [340, 450, 45, 75]]) oval(left + x, y, rx, ry, '#fff3d6');
+      oval(left + 150, 320, 24, 20, '#e0267d'); oval(left + 270, 390, 20, 17, '#e0267d');
+    }
+    pen.restore();
+    pen.globalAlpha = 1;
+  }
+
+  // The words light up one at a time as they are sung. They show up one beat early so you can get ready
+  function drawWords(beat) {
+    const part = Math.floor(Math.max(0, beat + 1) / 8);
+    if (part > 7) return;
+    const side = song.order[part % 2], { pieces, beats } = song.words[side][Math.floor(part / 2)];
+    const texts = pieces.map(p => p.text + (p.join ? '' : ' '));
+    box(480, 130, 640, 100, 24, '#fff');
+    const tip = PLACE[side];
+    poly([[tip - 22, 225], [tip + 22, 225], [tip, 258]], '#fff');
+    let size = 34;
+    pen.font = font(size); pen.textAlign = 'left'; pen.textBaseline = 'middle';
+    const wide = () => texts.reduce((total, t) => total + pen.measureText(t).width, 0);
+    if (wide() > 600) { size *= 600 / wide(); pen.font = font(size); }
+    let x = 800 - wide() / 2;
+    texts.forEach((text, i) => {
+      pen.fillStyle = beat >= part * 8 + beats[i] ? '#e0267d' : '#9a93ab';
+      pen.fillText(text, x, 181);
+      x += pen.measureText(text).width;
+    });
+  }
+
+  function drawScores() {
+    const share = (score.you + 200) / (score.you + score.foe + 400);
+    box(400, 30, 800, 44, 22, '#3ec9ff');
+    pen.save(); pen.beginPath(); pen.roundRect(400, 30, 800, 44, 22); pen.clip();
+    pen.fillStyle = '#ff5fa8'; pen.fillRect(1200 - 800 * share, 30, 800, 44); pen.restore();
+    words(Math.round(score.foe), 380, 53, 40, '#3ec9ff', 'right');
+    words(Math.round(score.you), 1220, 53, 40, '#ff8cc3', 'left');
+    if (combo.you > 1) words(`${combo.you} in a row!`, 800, 100, 28, '#ffd93d');
+  }
+
+  function drawPies() {
+    for (const p of pies) {
+      const from = PLACE[p.to === 'foe' ? 'you' : 'foe'];
+      const x = from + (PLACE[p.to] - from) * p.age, y = 560 - 100 * p.age - Math.sin(p.age * Math.PI) * 170;
+      oval(x, y + 12, 52, 20, '#c98b45'); oval(x, y, 46, 24, '#fff3d6'); oval(x, y - 20, 11, 11, '#e0267d');
+    }
+  }
+
+  function draw(dt) {
+    const time = song ? heard() : performance.now() / 1000;
+    const beat = song ? beatNow() : time * 1.6;
+    const bounce = Math.max(0, 1 - (beat - Math.floor(beat)) * 3);
+    drawKitchen();
+    drawSinger('foe', bounce); drawSinger('you', bounce);
+    if (!song) return;
+    const turn = turnAt(beat);
+    drawLanes('foe', turn === 'foe', time); drawLanes('you', turn === 'you', time);
+    drawWords(beat); drawScores(); drawPies();
+    for (const p of pops) {
+      p.age += dt * 2;
+      pen.globalAlpha = Math.max(0, 1 - p.age);
+      words(p.text, p.x, p.y - p.age * 50, p.big ? 80 : 18, p.color);
+    }
+    pen.globalAlpha = 1;
+    pops = pops.filter(p => p.age < 1);
+    if (beat < 0) {
+      words(Math.min(4, Math.ceil(-beat)), 800, 400, 200, '#ffd93d');
+      words(`${song.foe.song || 'Silly Song'}  VS  ${me.song || 'Silly Song'}`, 800, 830, 30, '#ffd93d');
+    } else if (beat < 63 && (beat + 1.3) % 8 < 2.3 && turnAt(beat + 1.3) === 'you') words('YOUR TURN!', 800, 320, 64, '#ffd93d');
+    else if (beat > 64.5) words(`Waiting for ${song.foe.name}...`, 800, 320, 50, '#ffd93d');
+  }
+
+  let last = performance.now();
+  function frame(t) {
+    const dt = Math.min(0.05, Math.max(0, (t - last) / 1000));
+    last = t;
+    for (const side in mouth) mouth[side] = Math.max(0, mouth[side] - dt * 4);
+    press = press.map(p => Math.max(0, p - dt * 6));
+    if (song) {
+      for (const side in shake) shake[side] = Math.max(0, shake[side] - dt * 2);
+      update(dt);
+    }
+    draw(dt);
+    requestAnimationFrame(frame);
+  }
+
+  // ===== CONTROLS: keyboard, mouse, and touch =====
+  addEventListener('keydown', e => {
+    if (!song) return;
+    if (e.code === 'Escape') return quit();
+    if (!(e.code in KEYS)) return;
+    e.preventDefault();
+    if (!e.repeat) hit(KEYS[e.code]);
+  });
+  $('screen').addEventListener('pointerdown', e => {
+    const r = $('screen').getBoundingClientRect();
+    const lane = Math.floor(((e.clientX - r.left) / r.width * 1600 - LANES_X.you) / LANE);
+    if (lane >= 0 && lane < 4) hit(lane);
+  });
+  // Stop the song if you go to another tab, and carry on when you come back.
+  // A friend's song can't stop, because your friend is still singing!
+  document.addEventListener('visibilitychange', () => {
+    if (audio) document.hidden && !(song && song.friend) ? audio.suspend() : audio.resume();
+  });
+
+  showWho();
+  requestAnimationFrame(frame);
+</script>
+</body>
+</html>

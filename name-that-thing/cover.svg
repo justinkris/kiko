@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900">
+<rect width="1600" height="900" fill="#0b7a75"/>
+<circle cx="1230" cy="450" r="300" fill="#ffd93d" stroke="#fff" stroke-width="20"/>
+<text x="1230" y="620" font-family="Arial Black, Arial" font-weight="900" font-size="480" text-anchor="middle" fill="#d7263d">?</text>
+<g font-family="Arial Black, Arial" font-weight="900" font-size="190" fill="#fff"><text x="90" y="310">NAME</text><text x="90" y="520" fill="#ffd93d">THAT</text><text x="90" y="730">THING</text></g>
+</svg>

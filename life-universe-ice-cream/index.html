@@ -1,0 +1,1004 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Answer to Life, the Universe and Ice Cream</title>
+<style>
+  /* ===== LOOKS: colors, sizes, and where things go ===== */
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #0d0826; color: #fff; height: 100vh; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Arial Black', Arial, sans-serif;
+    user-select: none; -webkit-user-select: none; touch-action: none;
+  }
+
+  /* The game is always a 16:9 box that fits the window */
+  #game { position: relative; width: min(100vw, 177.78vh); aspect-ratio: 16 / 9; overflow: hidden; container-type: size; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  [hidden] { display: none !important; }
+
+  #hud { position: absolute; inset: 0; pointer-events: none; text-shadow: 0 0 0.8cqh #000; }
+  #health { position: absolute; left: 2cqw; bottom: 3cqh; font-size: 4.4cqh; letter-spacing: 0.3cqh; }
+  #health i { font-style: normal; filter: grayscale(1) brightness(0.4); }
+  #power { position: absolute; left: 2cqw; bottom: 11cqh; width: 34cqh; font-size: 2.6cqh; }
+  .bar { height: 2.4cqh; margin-top: 0.5cqh; border: 0.4cqh solid #fff; border-radius: 1.4cqh; background: rgba(0,0,0,0.6); overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 100%; background: #5fd8ff; }
+  #left { position: absolute; left: 2cqw; top: 2.5cqh; font-size: 3.2cqh; color: #ffd93d; }
+  #boss { position: absolute; left: 50%; top: 2.5cqh; width: 44cqw; transform: translateX(-50%); text-align: center; font-size: 3.4cqh; color: #ffd93d; }
+  #boss .bar i { background: #ff4f6d; }
+  #news { position: absolute; top: 21cqh; left: 0; right: 0; text-align: center; font-size: 5.4cqh; color: #ffd93d; text-shadow: 0.4cqh 0.4cqh 0 #7a1f5c; opacity: 0; transition: opacity 0.3s; }
+  #radio { position: absolute; bottom: 21cqh; left: 0; right: 0; text-align: center; font-size: 3cqh; opacity: 0; transition: opacity 0.3s; }
+  #aim { position: absolute; left: 50%; top: 50%; width: 4.4cqh; height: 4.4cqh; margin: -2.2cqh; border: 0.5cqh solid #fff; border-radius: 50%; box-shadow: 0 0 0.6cqh #000; }
+  #aim.hit { border-color: #ff4f6d; transform: scale(1.35); }
+  #ouch { position: absolute; inset: 0; background: radial-gradient(circle, transparent 35%, #e0003c); opacity: 0; }
+  #ice { position: absolute; inset: 0; background: radial-gradient(circle, transparent 45%, #7fe3ff); opacity: 0; transition: opacity 0.3s; }
+
+  .touch { position: absolute; border-radius: 50%; border: 0.6cqh solid #fff; color: #fff; font: inherit; font-size: 3cqh; pointer-events: auto; touch-action: none; }
+  #fire { right: 3cqw; bottom: 8cqh; width: 23cqh; height: 23cqh; background: rgba(214,60,40,0.75); }
+  #jump { right: 18cqw; bottom: 4cqh; width: 16cqh; height: 16cqh; background: rgba(35,134,58,0.75); }
+  #freeze { right: 5cqw; bottom: 34cqh; width: 16cqh; height: 16cqh; background: rgba(31,111,209,0.75); }
+  #stick { position: absolute; width: 24cqh; height: 24cqh; margin: -12cqh; border: 0.6cqh solid rgba(255,255,255,0.6); border-radius: 50%; }
+  #stick i { position: absolute; left: 50%; top: 50%; width: 10cqh; height: 10cqh; margin: -5cqh; border-radius: 50%; background: rgba(255,255,255,0.6); }
+  #pause { position: absolute; right: 2cqw; top: 2.5cqh; font: inherit; font-size: 2.8cqh; color: #fff; background: #1f6fd1; border: 0.4cqh solid #fff; border-radius: 1.4cqh; padding: 0.8cqh 1.4cqw; pointer-events: auto; }
+
+  .screen {
+    position: absolute; inset: 0; background: rgba(20,10,60,0.6); padding: 3cqh 4cqw;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.6cqh; text-align: center;
+  }
+  h1 { font-size: 9.4cqh; line-height: 1.08; color: #ffd93d; text-shadow: 0.6cqh 0.6cqh 0 #d6337c; max-width: 86cqw; }
+  .screen p { font-size: 3.2cqh; max-width: 78cqw; }
+  .row { display: flex; gap: 1.6cqw; justify-content: center; }
+  .screen button { font: inherit; font-size: 4cqh; color: #fff; cursor: pointer; border: 0.7cqh solid #fff; border-radius: 2.4cqh; padding: 1.2cqh 2.6cqw; background: #1f6fd1; }
+  .screen button:hover, .screen button:focus-visible { filter: brightness(1.25); outline: 0.5cqh solid #ffd93d; }
+  #planets button { font-size: 2.5cqh; padding: 0.8cqh 1.4cqw; border-width: 0.4cqh; background: #6a3cb8; }
+  #planets button[aria-pressed="true"] { background: #ffd93d; color: #2a1458; }
+  #how { display: grid; grid-template-columns: auto auto; gap: 0.6cqh 2cqw; text-align: left; font-size: 2.5cqh; background: rgba(0,0,0,0.45); padding: 1.6cqh 2.5cqw; border-radius: 2cqh; }
+  #how b { color: #ffd93d; }
+
+  /* The movie at the end */
+  #movie { position: absolute; inset: 0; border: solid #000; border-width: 9cqh 0; }
+  #words { position: absolute; left: 6cqw; right: 6cqw; bottom: 3cqh; text-align: center; font-size: 4.4cqh; text-shadow: 0 0 1cqh #000, 0.3cqh 0.3cqh 0 #000; }
+  #skip { position: absolute; right: 2cqw; bottom: -7cqh; font-size: 2.2cqh; opacity: 0.8; }
+  .tag { position: absolute; transform: translate(-50%, -100%); font-size: 3cqh; color: #ffd93d; text-shadow: 0 0 0.8cqh #000; }
+  #end { background: #000; }
+</style>
+</head>
+<body>
+<div id="game">
+  <canvas id="view"></canvas>
+  <div id="hud" hidden>
+    <div id="ice"></div><div id="ouch"></div>
+    <div id="left"></div>
+    <div id="boss" hidden><span></span><div class="bar"><i></i></div></div>
+    <div id="aim"></div>
+    <div id="news" role="status"></div>
+    <div id="radio"></div>
+    <div id="power"><span></span><div class="bar"><i></i></div></div>
+    <div id="health"></div>
+    <div id="stick" hidden><i></i></div>
+    <button id="fire" class="touch" hidden>BURGERS</button>
+    <button id="jump" class="touch" hidden>JUMP</button>
+    <button id="freeze" class="touch" hidden>FREEZE</button>
+    <button id="pause" hidden>PAUSE</button>
+  </div>
+  <div id="movie" hidden><div id="tags"></div><div id="words" role="status"></div><div id="skip">Click or press Space for next</div></div>
+  <div id="menu" class="screen">
+    <h1>The Answer to Life, the Universe and Ice Cream</h1>
+    <p>Four bad guys stole the Answer and broke it into 4 pieces. Get your hamburger mini gun and win it back!</p>
+    <div id="how"></div>
+    <p>Who is playing?</p>
+    <div id="heroes" class="row"></div>
+    <div id="planets" class="row"></div>
+  </div>
+  <div id="card" class="screen" hidden><p id="card-top"></p><h1 id="card-name"></h1><p id="card-text"></p><div class="row"><button id="go"></button><button id="quit">Main Menu</button></div></div>
+  <div id="end" class="screen" hidden>
+    <h1>The End...?</h1>
+    <p>The old king is VERY angry. What will he do?</p>
+    <p>Play the second game to find out what happens!</p>
+    <p id="credits">Made by Kiko, Renzy and Justin</p>
+    <div class="row"><button id="next-game">Play Game 2</button><button id="again">Main Menu</button></div>
+  </div>
+</div>
+
+<script>
+/* ===== SETTINGS: easy numbers to change ===== */
+const HEALTH = 10;            // how many donuts of health you have
+const DONUT_HEALS = 3;        // how much a space donut gives back
+const DONUT_SECONDS = 9;      // a new donut appears this often
+const BURGERS_PER_SECOND = 10;
+const FREEZE_SECONDS = 4;     // how long time stays frozen
+const FREEZE_WAIT = 11;       // how long the power takes to fill up again
+const WALK = 9, JUMP = 9, GRAVITY = 16;
+const ARENA = 32;             // how big each planet is
+const MOUSE_SPEED = 0.0024;
+
+const HEROES = [['Kiko', '#e8413c'], ['Renzy', '#22a05a'], ['Justin', '#2f7de0']];
+
+// One planet for each bad guy. minis: how many little ones come first
+const PLANETS = [
+  { name: 'Evil Baby', place: 'Planet Goo Goo', mini: 'Mini Babies', piece: 'THE ANSWER', kind: 'baby',
+    text: 'It throws toys and screams so loud the ground shakes. JUMP over the scream rings!',
+    health: 130, minis: 8, speed: 4, miniSpeed: 3.6, attacks: ['toys', 'ring'],
+    ground: ['#f7a8cf', '#a8d8f7'], pattern: 1, sky: ['#5a2a86', '#ff9ecb'], rock: 'blocks' },
+  { name: 'Stinky Sock Monster', place: 'The Laundry Moon', mini: 'Mini Socks', piece: 'IS', kind: 'sock',
+    text: 'It has not been washed in 1,000 years. Stay out of the green stink clouds!',
+    health: 170, minis: 10, speed: 4.5, miniSpeed: 4.2, attacks: ['stink', 'ring', 'stink'],
+    ground: ['#8fae5a', '#7a9a48'], pattern: 2, sky: ['#12352f', '#7fbf6a'], rock: 'washer' },
+  { name: 'Angry T-Rex', place: 'Dino Rock', mini: 'Mini T-Rexes', piece: '42', kind: 'trex',
+    text: 'Big teeth, tiny arms, bad mood. Run sideways when it charges, and watch out for falling meteors!',
+    health: 210, minis: 12, speed: 5.5, miniSpeed: 5, attacks: ['charge', 'meteors', 'charge'],
+    ground: ['#d98a4a', '#c2703a'], pattern: 2, sky: ['#3a1020', '#ff8a3c'], rock: 'spike' },
+  { name: 'Giant Robot', place: 'Metal World', mini: 'Mini Robots', piece: 'SCOOPS', kind: 'robot',
+    text: 'It has laser eyes and rockets. Keep moving, and shoot the rockets down!',
+    health: 260, minis: 14, speed: 4.5, miniSpeed: 5, attacks: ['laser', 'rockets', 'ring'],
+    ground: ['#5f6f8c', '#40e0ff'], pattern: 3, sky: ['#070a24', '#2b4fa8'], rock: 'crate' },
+];
+const PARTY = { ground: ['#fff0d8', '#ffc4dc'], pattern: 1, sky: ['#5a48c8', '#ffb8e0'] };   // the ending
+
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const mix = (a, b, t) => a + (b - a) * t;
+const pick = list => list[Math.floor(Math.random() * list.length)];
+const spread = n => (Math.random() - 0.5) * 2 * n;
+const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+
+/* ===== 3D MATH ===== */
+// Makes the numbers that move, turn (yaw, pitch, roll) and stretch a shape
+function place(x, y, z, yaw = 0, pitch = 0, roll = 0, sx = 1, sy = sx, sz = sx) {
+  const a = Math.cos(yaw), b = Math.sin(yaw), c = Math.cos(pitch), d = Math.sin(pitch), e = Math.cos(roll), f = Math.sin(roll);
+  return [(a * e + b * d * f) * sx, c * f * sx, (-b * e + a * d * f) * sx, 0,
+    (-a * f + b * d * e) * sy, c * e * sy, (b * f + a * d * e) * sy, 0,
+    b * c * sz, -d * sz, a * c * sz, 0, x, y, z, 1];
+}
+function times(a, b) {
+  const o = new Array(16);
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++)
+    o[i * 4 + j] = a[j] * b[i * 4] + a[4 + j] * b[i * 4 + 1] + a[8 + j] * b[i * 4 + 2] + a[12 + j] * b[i * 4 + 3];
+  return o;
+}
+const lens = (angle, wide, near, far) => { const f = 1 / Math.tan(angle / 2); return [f / wide, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, 2 * far * near / (near - far), 0]; };
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const unit = a => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+
+/* ===== DRAWING ===== */
+const canvas = $('view');
+const gl = canvas.getContext('webgl', { antialias: true });
+if (!gl) { $('menu').innerHTML = '<p>Sorry, this browser cannot draw 3D games.</p>'; throw new Error('WebGL is not available'); }
+
+function program(vertex, fragment) {
+  const p = gl.createProgram();
+  for (const [type, code] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, code); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    gl.attachShader(p, s);
+  }
+  gl.bindAttribLocation(p, 0, 'aPos');
+  gl.linkProgram(p);
+  const spots = {};
+  for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) - 1; i >= 0; i--) { const n = gl.getActiveUniform(p, i).name; spots[n] = gl.getUniformLocation(p, n); }
+  return { p, u: spots };
+}
+const solid = program(`
+  attribute vec3 aPos; attribute vec3 aNormal; attribute vec3 aColor;
+  uniform mat4 uModel, uView, uLens;
+  varying vec3 vNormal, vColor, vWorld; varying float vFar;
+  void main() {
+    vec4 w = uModel * vec4(aPos, 1.0), v = uView * w;
+    vWorld = w.xyz; vNormal = mat3(uModel) * aNormal; vColor = aColor; vFar = length(v.xyz);
+    gl_Position = uLens * v;
+  }`, `
+  precision highp float;
+  varying vec3 vNormal, vColor, vWorld; varying float vFar;
+  uniform vec4 uTint; uniform vec3 uFog, uEye, uSecond; uniform float uPattern, uAlpha, uCold;
+  void main() {
+    vec3 n = normalize(vNormal), color = vColor;
+    // Colors that start with * are stored 2 brighter. They glow, so they skip the shadows
+    float glow = step(1.5, color.r); color -= glow * 2.0;
+    if (uPattern > 0.5 && n.y > 0.9) {
+      vec2 g = vWorld.xz;
+      if (uPattern < 1.5) color = mix(color, uSecond, step(0.5, fract((floor(g.x / 4.0) + floor(g.y / 4.0)) * 0.5)));
+      else if (uPattern < 2.5) color = mix(color, uSecond, smoothstep(0.1, 0.3, sin(g.x * 0.5 + sin(g.y * 0.35) * 2.0) * sin(g.y * 0.45 + sin(g.x * 0.3) * 2.0)));
+      else { vec2 l = abs(fract(g / 4.0) - 0.5); float line = smoothstep(0.47, 0.49, max(l.x, l.y)); color = mix(color, uSecond, line); glow = line; }
+    }
+    float sun = max(dot(n, normalize(vec3(0.45, 0.8, -0.35))), 0.0);
+    float edge = pow(1.0 - abs(dot(n, normalize(uEye - vWorld))), 3.0);
+    vec3 lit = color * (0.55 + 0.1 * n.y + 0.45 * sun) + edge * 0.16 * step(uPattern, 0.5);
+    color = mix(lit, color, glow);
+    color = mix(color, uTint.rgb, uTint.a);
+    color = mix(color, uFog, smoothstep(45.0, 170.0, vFar) * 0.6);
+    color = mix(color, vec3(0.45, 0.8, 1.0) * (dot(color, vec3(0.33)) + 0.15), uCold);
+    gl_FragColor = vec4(color, uAlpha);
+  }`);
+const space = program(`
+  attribute vec3 aPos; varying vec2 vAt; void main() { vAt = aPos.xy; gl_Position = vec4(aPos.xy, 0.9999, 1.0); }`, `
+  precision highp float;
+  varying vec2 vAt; uniform vec3 uRight, uUp, uForward, uHigh, uLow; uniform vec2 uSize;
+  float hash(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
+  void main() {
+    vec3 d = normalize(uForward + uRight * vAt.x * uSize.x + uUp * vAt.y * uSize.y);
+    vec3 color = mix(uLow, uHigh, smoothstep(-0.25, 0.6, d.y));
+    float cloud = sin(d.x * 5.0 + sin(d.y * 7.0) * 1.5) * sin(d.z * 6.0 + sin(d.x * 4.0) * 2.0);
+    color += uLow * max(cloud, 0.0) * 0.22;
+    vec3 q = d * 55.0, cell = floor(q); float h = hash(cell);
+    if (h > 0.93) color += smoothstep(0.32, 0.0, length(fract(q) - 0.5)) * (h - 0.9) * 10.0 * smoothstep(-0.15, 0.3, d.y);
+    gl_FragColor = vec4(color, 1.0);
+  }`);
+
+/* ===== SHAPES: every shape is made of triangles ===== */
+// Fills a grid of points and joins them up. at(u, v) gives [position, normal]
+function sheet(us, vs, at) {
+  const out = [];
+  for (let i = 0; i < us; i++) for (let j = 0; j < vs; j++) {
+    const a = at(i / us, j / vs), b = at((i + 1) / us, j / vs), c = at((i + 1) / us, (j + 1) / vs), d = at(i / us, (j + 1) / vs);
+    out.push(a, b, c, a, c, d);
+  }
+  return out;
+}
+const TURN = Math.PI * 2;
+const ball = sheet(18, 12, (u, v) => { const p = [Math.sin(v * Math.PI) * Math.cos(u * TURN), Math.cos(v * Math.PI), Math.sin(v * Math.PI) * Math.sin(u * TURN)]; return [p, p]; });
+function tube(top, sides = 18) {   // top: how wide the top is. 1 is a can, 0 is a cone
+  const side = sheet(sides, 1, (u, v) => { const c = Math.cos(u * TURN), s = Math.sin(u * TURN), r = v ? 1 : top; return [[c * r, 1 - v * 2, s * r], unit([c, (1 - top) / 2, s])]; });
+  const lid = (y, r) => sheet(sides, 1, (u, v) => [[Math.cos(u * TURN) * r * v, y, Math.sin(u * TURN) * r * v], [0, y, 0]]);
+  return [...side, ...lid(1, top), ...lid(-1, 1)];
+}
+const can = tube(1), cone = tube(0), cup = tube(0.7), spike4 = tube(0.15, 5);
+const box = [];
+for (const [n, a, b] of [[[1, 0, 0], 1, 2], [[-1, 0, 0], 1, 2], [[0, 1, 0], 0, 2], [[0, -1, 0], 0, 2], [[0, 0, 1], 0, 1], [[0, 0, -1], 0, 1]])
+  box.push(...sheet(1, 1, (u, v) => { const p = [...n]; p[a] = u * 2 - 1; p[b] = v * 2 - 1; return [p, n]; }));
+const ringShape = fat => sheet(22, 10, (u, v) => { const c = Math.cos(u * TURN), s = Math.sin(u * TURN), a = Math.cos(v * TURN), b = Math.sin(v * TURN); return [[c * (1 + a * fat), b * fat, s * (1 + a * fat)], [c * a, b, s * a]]; });
+const donutShape = ringShape(0.42), hoop = ringShape(0.13);
+
+function hex(color) {
+  const glow = color[0] === '*' ? 2 : 0, n = parseInt(color.slice(-6), 16);
+  return [(n >> 16) / 255 + glow, (n >> 8 & 255) / 255 + glow, (n & 255) / 255 + glow];
+}
+// Sticks many shapes together into one model. Each part: [shape, color, [x, y, z], [wide, tall, deep], [yaw, pitch, roll]]
+function model(...parts) {
+  const data = [];
+  for (const [shape, color, at, size, turn = [0, 0, 0]] of parts) {
+    const s = typeof size === 'number' ? [size, size, size] : size, c = hex(color);
+    const m = place(...at, ...turn), go = (p, w) => [0, 1, 2].map(i => m[i] * p[0] + m[4 + i] * p[1] + m[8 + i] * p[2] + m[12 + i] * w);
+    for (const [p, n] of shape) data.push(...go([p[0] * s[0], p[1] * s[1], p[2] * s[2]], 1), ...unit(go([n[0] / s[0], n[1] / s[1], n[2] / s[2]], 0)), ...c);
+  }
+  const buffer = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+  return { buffer, count: data.length / 9 };
+}
+const both = f => [f(-1), f(1)];   // makes a left one and a right one
+
+/* ===== MODELS ===== */
+const eyes = (x, y, z, size, color = '#ffffff') => both(s => [ball, color, [x * s, y, z], size]).concat(both(s => [ball, '#111111', [x * s * 0.92, y - size * 0.1, z + size * 0.72], size * 0.5]));
+const brows = (x, y, z, w, color = '#2a1410') => both(s => [box, color, [x * s, y, z], [w, w * 0.24, w * 0.3], [0, 0, 0.45 * s]]);
+
+const burger = model([ball, '#e09a3e', [0, 0.14, 0], [0.5, 0.36, 0.5]], [can, '#5cc22e', [0, 0.08, 0], [0.56, 0.05, 0.56]], [box, '#ffcf33', [0, 0.01, 0], [0.42, 0.03, 0.42]],
+  [can, '#6b3417', [0, -0.09, 0], [0.5, 0.09, 0.5]], [can, '#e23b2e', [0, 0.04, 0], [0.5, 0.03, 0.5]], [can, '#d98f38', [0, -0.24, 0], [0.47, 0.08, 0.47]],
+  ...[[0, 0], [0.2, 0.1], [-0.2, 0.12], [0.08, -0.22], [-0.14, -0.16]].map(([x, z]) => [ball, '#fff2cc', [x, 0.49 - Math.hypot(x, z) * 0.35, z], [0.04, 0.025, 0.055]]));
+const donut = model([donutShape, '#d99a55', [0, 0, 0], 0.55], [donutShape, '#ff6fb5', [0, 0.07, 0], [0.55, 0.5, 0.55]],
+  ...Array.from({ length: 16 }, (_, i) => { const a = i * 2.4, r = 0.45 + (i % 3) * 0.1; return [box, ['*ffe14d', '*7af0ff', '*ffffff', '*a4ff7a'][i % 4], [Math.cos(a) * r, 0.27 - Math.abs(r - 0.55) * 0.4, Math.sin(a) * r], [0.05, 0.02, 0.02], [i, 0, 0]]; }));
+const gun = model([can, '#4a5266', [0, 0, 0.1], [0.15, 0.3, 0.15], [0, Math.PI / 2, 0]], [can, '#ffcf33', [0, 0, -0.19], [0.165, 0.025, 0.165], [0, Math.PI / 2, 0]], [box, '#e23b2e', [0, 0.14, 0.1], [0.07, 0.05, 0.2]],
+  [cup, '#e8ecf5', [0, 0.23, 0.12], [0.13, 0.05, 0.13], [0, Math.PI, 0]], [box, '#333a4a', [0, -0.2, 0.22], [0.045, 0.12, 0.06], [0, 0.25, 0]]);
+const barrels = model(...Array.from({ length: 6 }, (_, i) => [can, '#aeb8cc', [Math.cos(i * TURN / 6) * 0.09, Math.sin(i * TURN / 6) * 0.09, -0.5], [0.032, 0.33, 0.032], [0, Math.PI / 2, 0]]), [can, '#4a5266', [0, 0, -0.72], [0.135, 0.025, 0.135], [0, Math.PI / 2, 0]]);
+const gloves = HEROES.map(([, color]) => model([ball, color, [0, -0.13, 0.3], [0.08, 0.09, 0.09]], [can, '#f2f4fa', [0.05, -0.2, 0.52], [0.075, 0.24, 0.075], [0.2, 1.25, 0]]));
+
+// Bad guys: a body, plus arms and legs that swing. They are about 2 tall, and look toward +z
+const limb = (color, w, long, end, endSize) => model([ball, color, [0, -long / 2, 0], [w, long / 2 + w * 0.6, w]], [ball, end, [0, -long, endSize * 0.3], endSize]);
+const BODIES = {
+  baby: {
+    body: model([ball, '#ffc9a3', [0, 0.78, 0], [0.42, 0.42, 0.38]], [ball, '#ffffff', [0, 0.5, 0], [0.47, 0.28, 0.44]], [ball, '#ffc9a3', [0, 1.45, 0], [0.6, 0.55, 0.54]],
+      ...both(s => [ball, '#f5b48c', [0.6 * s, 1.42, 0], 0.11]), ...both(s => [ball, '#ff9a94', [0.36 * s, 1.27, 0.38], [0.11, 0.08, 0.07]]), ...eyes(0.21, 1.5, 0.43, 0.14), ...brows(0.22, 1.71, 0.47, 0.17),
+      [ball, '#ff5fa2', [0, 1.21, 0.53], [0.16, 0.11, 0.06]], [hoop, '#5fc8ff', [0, 1.17, 0.64], 0.1, [0, Math.PI / 2, 0]], [hoop, '#7a4a20', [0, 2.02, 0.05], 0.11, [0.5, 1.3, 0]], ...both(s => [can, '*ffd93d', [0.28 * s, 0.6, 0.35], 0.045, [0, 1.4, 0]])),
+    limbs: [...both(s => [limb('#ffc9a3', 0.13, 0.42, '#ffc9a3', 0.13), 0.4 * s, 0.98, 0.05, s, 0.5]), ...both(s => [limb('#ffc9a3', 0.17, 0.32, '#ffc9a3', 0.17), 0.23 * s, 0.42, 0.05, -s, 0])] },
+  sock: {
+    body: model([ball, '#e9e4d0', [0, 0.32, 0.22], [0.42, 0.32, 0.62]], [ball, '#d4553a', [0, 0.32, 0.58], [0.36, 0.29, 0.31]], [can, '#e9e4d0', [0, 1.1, 0], [0.4, 0.75, 0.4]],
+      ...[0.72, 1.62].map(y => [can, '#d4553a', [0, y, 0], [0.415, 0.07, 0.415]]), [can, '#6fa838', [0, 1.9, 0], [0.45, 0.12, 0.45]], [ball, '#8fcf3a', [-0.3, 0.98, 0.22], [0.15, 0.2, 0.1]], [ball, '#8fcf3a', [0.22, 0.6, 0.32], 0.12],
+      ...eyes(0.17, 1.42, 0.35, 0.14, '#f6ff9c'), ...brows(0.18, 1.62, 0.4, 0.16), [box, '#2a1020', [0, 1.08, 0.36], [0.24, 0.13, 0.08]], ...[-0.16, 0, 0.16].map(x => [cone, '#ffffff', [x, 1.16, 0.43], [0.055, 0.06, 0.04], [0, Math.PI, 0]])),
+    limbs: both(s => [limb('#e9e4d0', 0.1, 0.6, '#6fa838', 0.15), 0.38 * s, 1.3, 0, s, 0.6]) },
+  trex: {
+    body: model([ball, '#3f9c4a', [0, 1.02, -0.12], [0.42, 0.46, 0.6]], [ball, '#d6e08a', [0, 0.93, 0.06], [0.34, 0.38, 0.5]], [ball, '#3f9c4a', [0, 1.42, 0.26], [0.27, 0.44, 0.28], [0, 0.4, 0]],
+      [ball, '#3f9c4a', [0, 1.84, 0.42], [0.31, 0.27, 0.36]], [box, '#3f9c4a', [0, 1.8, 0.72], [0.23, 0.12, 0.26]], [box, '#35853f', [0, 1.52, 0.64], [0.2, 0.05, 0.28], [0, 0.22, 0]], [box, '#a32035', [0, 1.63, 0.6], [0.17, 0.08, 0.24]],
+      ...both(s => [0.55, 0.7, 0.85, 0.96].map(z => [cone, '#ffffff', [0.18 * s, 1.65, z], [0.035, 0.06, 0.035], [0, Math.PI, 0]])).flat(), ...eyes(0.2, 1.98, 0.62, 0.1, '#ffe14d'), ...brows(0.2, 2.11, 0.65, 0.13), ...both(s => [ball, '#1c4a22', [0.1 * s, 1.92, 0.95], 0.03]),
+      [cone, '#3f9c4a', [0, 0.98, -1.05], [0.3, 0.68, 0.28], [0, -1.7, 0]], ...[[1.98, 0.1], [1.68, -0.05], [1.5, -0.3], [1.36, -0.6], [1.2, -0.9]].map(([y, z]) => [cone, '#ff8a3c', [0, y, z], [0.05, 0.15, 0.12], [0, -0.5, 0]])),
+    limbs: [...both(s => [limb('#3f9c4a', 0.06, 0.2, '#d6e08a', 0.06), 0.3 * s, 1.25, 0.42, s, 0.7]), ...both(s => [limb('#358a40', 0.2, 0.68, '#2c7536', 0.2), 0.32 * s, 0.86, -0.12, -s, 0])] },
+  robot: {
+    body: model([box, '#8d9bb5', [0, 1.12, 0], [0.5, 0.4, 0.34]], [box, '#5a6680', [0, 0.72, 0], [0.32, 0.1, 0.26]], [box, '#2b3246', [0, 1.14, 0.34], [0.32, 0.24, 0.03]], ...[-0.18, 0, 0.18].map((x, i) => [ball, ['*ff4040', '*ffd93d', '*40ff80'][i], [x, 1.22, 0.38], 0.055]), [box, '*40e0ff', [0, 1.02, 0.37], [0.22, 0.035, 0.02]],
+      [can, '#5a6680', [0, 1.56, 0], [0.13, 0.08, 0.13]], [box, '#a6b4cc', [0, 1.83, 0], [0.34, 0.23, 0.28]], [box, '#1a1f30', [0, 1.88, 0.27], [0.28, 0.09, 0.03]], ...both(s => [ball, '*ff2030', [0.13 * s, 1.88, 0.3], 0.07]), ...brows(0.14, 2.0, 0.3, 0.13, '#3a4256'),
+      ...[-0.18, -0.06, 0.06, 0.18].map(x => [box, '#1a1f30', [x, 1.69, 0.28], [0.035, 0.04, 0.02]]), [can, '#5a6680', [0, 2.16, 0], [0.025, 0.12, 0.025]], [ball, '*ff4040', [0, 2.3, 0], 0.06], ...both(s => [ball, '#5a6680', [0.55 * s, 1.4, 0], 0.17])),
+    limbs: [...both(s => [model([box, '#8d9bb5', [0, -0.28, 0], [0.09, 0.28, 0.09]], [box, '#d4553a', [0, -0.62, 0.02], [0.15, 0.13, 0.15]]), 0.66 * s, 1.4, 0, s, 0.3]), ...both(s => [model([box, '#5a6680', [0, -0.28, 0], [0.11, 0.28, 0.11]], [box, '#d4553a', [0, -0.58, 0.06], [0.17, 0.09, 0.24]]), 0.24 * s, 0.67, 0, -s, 0])] },
+};
+const toy = model([box, '#ffd93d', [0, 0, 0], 0.5], [box, '#e23b2e', [0, 0, 0], [0.52, 0.34, 0.34]], [box, '#2f7de0', [0, 0, 0], [0.34, 0.52, 0.34]], [box, '#22a05a', [0, 0, 0], [0.34, 0.34, 0.52]]);
+const stinkBall = model([ball, '#8fcf3a', [0, 0, 0], 0.55], [ball, '#6fa838', [0.3, 0.25, 0.2], 0.3], [ball, '#b6f04a', [-0.3, -0.1, 0.3], 0.28]);
+const rocket = model([can, '#e8ecf5', [0, 0, 0], [0.2, 0.45, 0.2], [0, Math.PI / 2, 0]], [cone, '#e23b2e', [0, 0, 0.62], [0.2, 0.2, 0.2], [0, Math.PI / 2, 0]], [box, '#e23b2e', [0, 0, -0.35], [0.42, 0.03, 0.14]], [box, '#e23b2e', [0, 0, -0.35], [0.03, 0.42, 0.14]], [ball, '*ffb030', [0, 0, -0.55], [0.16, 0.16, 0.3]]);
+const meteor = model([ball, '#5a3428', [0, 0, 0], 1], [ball, '*ff7a1a', [0.2, 0.55, 0], 0.72], [ball, '#7a4836', [-0.5, -0.3, 0.4], 0.5]);
+const plain = color => model([ball, color, [0, 0, 0], 1]);
+const puffs = Object.fromEntries(['#8fcf3a', '*ffe14d', '*ff7a1a', '*7af0ff', '#ffffff', '#e23b2e', '#5cc22e', '#6b3417', '#e09a3e', '#ff6fb5', '*ff2030', '#000000'].map(c => [c, plain(c)]));
+const confetti = ['*ff6fb5', '*ffe14d', '*7af0ff', '*a4ff7a', '*ffffff'].map(c => model([box, c, [0, 0, 0], [1, 0.12, 0.7]]));
+const beamModel = { red: model([box, '*ff3040', [0, 0, 0], 1]), white: model([box, '*fff0f0', [0, 0, 0], 1]) };
+const flatDisc = { dark: model([can, '#000000', [0, 0, 0], [1, 0.01, 1]]), red: model([can, '*ff3020', [0, 0, 0], [1, 0.01, 1]]) };
+const glowBlock = model([box, '*ffe14d', [0, 0, 0], 1]);
+
+const ROCKS = {
+  blocks: model([box, '#e23b2e', [-0.55, 0.6, 0], 0.6, [0.2, 0, 0]], [box, '#2f7de0', [0.7, 0.6, 0.1], 0.6, [-0.3, 0, 0]], [box, '#ffd93d', [0.05, 1.8, 0], 0.6, [0.5, 0, 0]], [cone, '#22a05a', [0.05, 2.9, 0], [0.6, 0.5, 0.6]]),
+  washer: model([box, '#f0f3f8', [0, 1.3, 0], [1.05, 1.3, 1]], ...both(s => [hoop, '#8d9bb5', [0, 1.1, 1.01 * s], 0.65, [0, Math.PI / 2, 0]]), ...both(s => [ball, '#5fb4e8', [0, 1.1, 0.95 * s], [0.6, 0.6, 0.18]]), [box, '#c4ccdc', [0, 2.3, 0], [1.07, 0.18, 1.02]], [ball, '#ff6fb5', [0.3, 2.7, 0], [0.6, 0.25, 0.5]]),
+  spike: model([spike4, '#8a4a2c', [0, 1.7, 0], [1.1, 1.7, 1.1]], [spike4, '#a65a34', [0.8, 0.9, 0.4], [0.7, 0.9, 0.7], [1, 0, -0.2]], [spike4, '#74391f', [-0.7, 0.7, 0.5], [0.6, 0.7, 0.6], [2, 0, 0.25]]),
+  crate: model([box, '#59657f', [0, 1.1, 0], 1.05], [box, '*40e0ff', [0, 1.1, 0], [1.07, 0.06, 1.07]], [box, '#6f7d9a', [0.1, 2.6, 0], [0.7, 0.5, 0.7], [0.4, 0, 0]], [ball, '*ff4040', [0.1, 3.2, 0], 0.14]),
+};
+const post = model([can, '#ffffff', [0, 0.5, 0], [0.12, 0.5, 0.12]], [ball, '*ffe14d', [0, 1.15, 0], 0.26]);
+const grounds = {};
+const groundFor = color => grounds[color] = grounds[color] || model([can, color, [0, -0.5, 0], [ARENA + 2, 0.5, ARENA + 2]], [cone, color, [0, -10.9, 0], [ARENA + 2, 10, ARENA + 2], [0, Math.PI, 0]]);
+const moons = [model([ball, '#ffb46a', [0, 0, 0], 1], [hoop, '#ffe2b0', [0, 0, 0], [1.7, 0.25, 1.7], [0, 0.3, 0.3]]), model([ball, '#7ab8ff', [0, 0, 0], 1], [ball, '#6ad08a', [0.3, 0.3, 0.3], 0.75]),
+  model([cone, '#d99a55', [0, -1.1, 0], [0.75, 1.2, 0.75], [0, Math.PI, 0]], [ball, '#ffb0d4', [0, 0.35, 0], 0.85], [ball, '#e23b2e', [0, 1.25, 0], 0.2])];
+
+/* ===== PEOPLE FOR THE ENDING ===== */
+const FLAVORS = ['#ffb0d4', '#fff3cf', '#7a4a30', '#a8ecc4', '#b69cf0', '#ffd36a', '#8fd4ff'];
+const conePerson = (flavor, extra = []) => model([cone, '#d99a55', [0, 0.62, 0], [0.42, 0.62, 0.42], [0, Math.PI, 0]], [ball, flavor, [0, 1.45, 0], 0.5], [donutShape, flavor, [0, 1.22, 0], [0.34, 0.3, 0.34]], ...eyes(0.17, 1.52, 0.42, 0.09), ...extra);
+const smile = [ball, '#a32035', [0, 1.32, 0.45], [0.14, 0.08, 0.06]];
+const folk = FLAVORS.map(f => conePerson(f, [smile]));
+const beard = [[ball, '#ffffff', [0, 1.13, 0.36], [0.28, 0.26, 0.16]], ...both(s => [ball, '#ffffff', [0.13 * s, 1.36, 0.48], [0.15, 0.055, 0.07], [0, 0, -0.3 * s]]), [can, '#8a2be2', [0, 1.0, 0], [0.4, 0.08, 0.4]]];
+const oldKing = conePerson('#fff3cf', beard), madKing = conePerson('#ff3b2a', [...beard, ...brows(0.18, 1.7, 0.42, 0.16)]);
+const arm = color => limb(color, 0.09, 0.42, '#ffffff', 0.11);
+const folkArms = FLAVORS.map(arm), kingArm = arm('#8a2be2');
+const heroBodies = HEROES.map(([, c]) => model([ball, c, [0, 0.85, 0], [0.36, 0.42, 0.28]], ...both(s => [can, c, [0.17 * s, 0.3, 0], [0.13, 0.3, 0.13]]), ...both(s => [ball, '#ffffff', [0.17 * s, 0.08, 0.06], [0.15, 0.1, 0.22]]),
+  [ball, '#ffffff', [0, 1.55, 0], 0.42], [ball, '#241a4a', [0, 1.55, 0.13], [0.33, 0.28, 0.32]], ...both(s => [ball, '*ffffff', [0.12 * s, 1.6, 0.42], [0.045, 0.07, 0.03]]), [ball, '*ffffff', [0, 1.45, 0.43], [0.1, 0.03, 0.03]], [box, '#dfe4ee', [0, 0.95, -0.32], [0.24, 0.3, 0.12]]));
+const heroArms = HEROES.map(([, c]) => arm(c));
+const crown = model([can, '#ffd22e', [0, 0.08, 0], [0.32, 0.08, 0.32]], ...Array.from({ length: 6 }, (_, i) => [cone, '#ffd22e', [Math.cos(i * TURN / 6) * 0.27, 0.28, Math.sin(i * TURN / 6) * 0.27], [0.1, 0.16, 0.1]]), ...Array.from({ length: 6 }, (_, i) => [ball, ['*ff2050', '*40b0ff'][i % 2], [Math.cos(i * TURN / 6) * 0.32, 0.09, Math.sin(i * TURN / 6) * 0.32], 0.05]));
+const castle = model([box, '#ffd0e6', [0, 5, 0], [7, 5, 2]], ...both(s => [can, '#ffb0d4', [8 * s, 6.5, 0], [2.2, 6.5, 2.2]]), ...both(s => [ball, '#fff3cf', [8 * s, 13.4, 0], 2.7]), ...both(s => [ball, '#e23b2e', [8 * s, 16.3, 0], 0.6]), ...[-6, -3.6, -1.2, 1.2, 3.6, 6].map(x => [box, '#fff3cf', [x, 10.5, 0], [0.7, 0.6, 2.1]]),
+  [can, '#7a4a30', [0, 2.4, 2], [2, 0.12, 2.4], [0, Math.PI / 2, 0]], [box, '#7a4a30', [0, 1.2, 2], [2, 1.2, 0.12]], ...both(s => [can, '*ffe9a0', [4.6 * s, 5.5, 2], [0.8, 0.1, 0.8], [0, Math.PI / 2, 0]]));
+const stage = model([can, '#b69cf0', [0, 0.3, 0], [6.5, 0.3, 6.5]], [can, '#ffe14d', [0, 0.62, 0], [6, 0.04, 6]], [can, '#e23b2e', [0, 0.66, 0], [5.7, 0.03, 5.7]]);
+const bigCone = model([cone, '#d99a55', [0, 1.6, 0], [1.1, 1.6, 1.1], [0, Math.PI, 0]]);
+const scoops = FLAVORS.map(f => model([ball, f, [0, 0, 0], 1]));
+
+/* ===== THE CAMERA, AND DRAWING A MODEL ===== */
+const camera = { at: [0, 2, 0], look: [0, 0, 1], view: null, lens: null, right: null, up: null };
+const LENS_ANGLE = 1.25;
+let u = solid.u, colors = PARTY, cold = 0, glass = [];
+
+function aimCamera(at, look) {
+  const f = unit(look), r = unit(cross(f, [0, 1, 0])), up = cross(r, f);
+  Object.assign(camera, { at, look: f, right: r, up, view: [r[0], up[0], -f[0], 0, r[1], up[1], -f[1], 0, r[2], up[2], -f[2], 0, -dot(r, at), -dot(up, at), dot(f, at), 1] });
+}
+function put(m, where, tint, alpha = 1, pattern = 0) {
+  gl.bindBuffer(gl.ARRAY_BUFFER, m.buffer);
+  for (let i = 0; i < 3; i++) gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 36, i * 12);
+  gl.uniformMatrix4fv(u.uModel, false, where);
+  gl.uniform4fv(u.uTint, tint || [0, 0, 0, 0]);
+  gl.uniform1f(u.uAlpha, alpha); gl.uniform1f(u.uPattern, pattern);
+  gl.drawArrays(gl.TRIANGLES, 0, m.count);
+}
+const later = (...a) => glass.push(a);   // see-through things are drawn last
+const shadow = (x, z, r, y = 0) => later(flatDisc.dark, place(x, y + 0.03, z, 0, 0, 0, r, 1, r), null, 0.28);
+function stretch(m, a, b, thick) {   // a long thin thing from a to b
+  const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], long = Math.hypot(...d) || 0.01;
+  put(m, place((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, Math.atan2(d[0], d[2]), -Math.asin(clamp(d[1] / long, -1, 1)), 0, thick, thick, long / 2));
+}
+const bigTriangle = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, bigTriangle);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), gl.STATIC_DRAW);
+gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+function startPicture() {
+  const w = Math.min(1920, Math.round(canvas.clientWidth * Math.min(devicePixelRatio, 2))), h = Math.round(w * 9 / 16);
+  if (canvas.width !== w) { canvas.width = w; canvas.height = h; }
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  // Space and stars
+  gl.useProgram(space.p);
+  gl.bindBuffer(gl.ARRAY_BUFFER, bigTriangle);
+  gl.enableVertexAttribArray(0); gl.disableVertexAttribArray(1); gl.disableVertexAttribArray(2);
+  gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+  const t = Math.tan(LENS_ANGLE / 2);
+  gl.uniform3fv(space.u.uRight, camera.right); gl.uniform3fv(space.u.uUp, camera.up); gl.uniform3fv(space.u.uForward, camera.look);
+  gl.uniform3fv(space.u.uHigh, hex(colors.sky[0])); gl.uniform3fv(space.u.uLow, hex(colors.sky[1])); gl.uniform2f(space.u.uSize, t * 16 / 9, t);
+  gl.depthMask(false); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.depthMask(true);
+  // Everything else
+  gl.useProgram(solid.p);
+  gl.enableVertexAttribArray(1); gl.enableVertexAttribArray(2);
+  camera.lens = lens(LENS_ANGLE, 16 / 9, 0.05, 400);
+  gl.uniformMatrix4fv(u.uLens, false, camera.lens); gl.uniformMatrix4fv(u.uView, false, camera.view);
+  gl.uniform3fv(u.uEye, camera.at); gl.uniform3fv(u.uFog, hex(colors.sky[1])); gl.uniform3fv(u.uSecond, hex(colors.ground[1]));
+  gl.uniform1f(u.uCold, cold);
+  glass = [];
+  put(groundFor(colors.ground[0]), place(0, 0, 0), null, 1, colors.pattern);
+  put(moons[0], place(-90, 55, 130, clock * 0.05, 0, 0, 17)); put(moons[1], place(120, 40, 60, clock * 0.03, 0, 0, 11)); put(moons[2], place(60, 70, -130, 0, 0, 0.3, 13));
+}
+function drawGlass() {
+  gl.enable(gl.BLEND); gl.depthMask(false);
+  for (const a of glass) put(...a);
+  gl.depthMask(true); gl.disable(gl.BLEND);
+}
+// solid needs its spots for normals and colors fixed before linking
+gl.bindAttribLocation(solid.p, 0, 'aPos'); gl.bindAttribLocation(solid.p, 1, 'aNormal'); gl.bindAttribLocation(solid.p, 2, 'aColor');
+gl.linkProgram(solid.p);
+for (const n of Object.keys(solid.u)) solid.u[n] = gl.getUniformLocation(solid.p, n);
+
+/* ===== SOUNDS: all made with math, no sound files ===== */
+let audio, quiet = false;
+function wakeSound() { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch {} }
+function tone(from, to, long, type = 'square', loud = 0.08, wait = 0) {
+  if (!audio || quiet) return;
+  const t = audio.currentTime + wait, o = audio.createOscillator(), g = audio.createGain();
+  o.type = type; o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(Math.max(to, 20), t + long);
+  g.gain.setValueAtTime(loud, t); g.gain.exponentialRampToValueAtTime(0.0001, t + long);
+  o.connect(g).connect(audio.destination); o.start(t); o.stop(t + long);
+}
+let hiss;
+function crash(long, loud = 0.2, low = 900) {
+  if (!audio || quiet) return;
+  if (!hiss) { hiss = audio.createBuffer(1, audio.sampleRate, audio.sampleRate); const d = hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  const s = audio.createBufferSource(), g = audio.createGain(), f = audio.createBiquadFilter(), t = audio.currentTime;
+  s.buffer = hiss; s.loop = true; f.type = 'lowpass'; f.frequency.value = low;
+  g.gain.setValueAtTime(loud, t); g.gain.exponentialRampToValueAtTime(0.0001, t + long);
+  s.connect(f).connect(g).connect(audio.destination); s.start(t); s.stop(t + long);
+}
+const tune = (notes, gap = 0.13, type = 'triangle', loud = 0.16) => notes.forEach((n, i) => n && tone(n, n, gap * 2, type, loud, i * gap));
+const SOUND = {
+  shoot: () => tone(420 + spread(40), 160, 0.07, 'square', 0.035), splat: () => crash(0.08, 0.1, 1400), jump: () => tone(260, 620, 0.2, 'triangle', 0.12),
+  ouch: () => { tone(300, 80, 0.3, 'sawtooth', 0.12); crash(0.15); }, donut: () => tune([660, 880, 1100], 0.07), freeze: () => { tone(1800, 200, 0.6, 'sine', 0.16); tone(2400, 500, 0.6, 'triangle', 0.08); },
+  melt: () => tone(200, 1200, 0.3, 'sine', 0.12), boom: () => { crash(1.2, 0.45, 500); tone(120, 30, 1, 'sawtooth', 0.2); }, pop: () => { tone(500, 90, 0.18, 'square', 0.08); crash(0.15, 0.15); },
+  baby: () => { tone(700, 1100, 0.35, 'sawtooth', 0.07); tone(1100, 600, 0.6, 'sawtooth', 0.07, 0.35); }, sock: () => tone(140, 50, 0.7, 'sawtooth', 0.14), trex: () => { tone(180, 60, 0.9, 'sawtooth', 0.18); crash(0.8, 0.2, 700); }, robot: () => tune([220, 330, 220, 440], 0.1, 'square', 0.06),
+  laser: () => tone(900, 500, 1.4, 'sawtooth', 0.05), win: () => tune([523, 659, 784, 1047, 784, 1047], 0.14), king: () => tune([392, 392, 392, 523, 0, 392, 523, 659, 784], 0.16),
+};
+// A little space tune that plays while you fight
+const MUSIC = [110, 0, 165, 220, 0, 165, 131, 0, 98, 0, 147, 196, 0, 147, 123, 0];
+let beat = 0, beatTime = 0;
+function playMusic(dt) {
+  beatTime -= dt;
+  if (beatTime > 0) return;
+  beatTime = 0.17;
+  const n = MUSIC[beat++ % 16] * (beat % 64 > 32 ? 1.335 : 1);
+  if (n) tone(n, n, 0.16, 'triangle', 0.07);
+  if (beat % 4 === 1) crash(0.04, 0.05, 3000);
+}
+
+/* ===== BOSS MUSIC ===== */
+// Put your own song at kiko/music/boss-music.mp3 and it plays for every boss.
+// If there is no song there, the game plays its own robot monster track.
+const bossSong = new Audio('../music/boss-music.mp3');
+let songWorks = true, songBoss = null, bossBeat = 0, bossBeatTime = 0;
+bossSong.loop = true;
+bossSong.volume = 0.35;   // 0 is silent, 1 is loudest
+bossSong.addEventListener('error', () => songWorks = false);
+function updateBossSong() {   // starts the song when a boss lands, and stops it when you pause or win
+  const on = mode === 'play' && boss && songWorks && !quiet;
+  if (!on) { if (!bossSong.paused) bossSong.pause(); return; }
+  if (songBoss !== boss) { songBoss = boss; if (bossSong.readyState) bossSong.currentTime = 0; }
+  if (bossSong.paused) bossSong.play().catch(e => { if (e.name !== 'AbortError') songWorks = false; });
+}
+// A bass note that goes wub wub wub. wubs: how many in one note
+function wub(note, long, wubs, loud = 0.06) {
+  if (!audio || quiet) return;
+  const t = audio.currentTime, f = audio.createBiquadFilter(), g = audio.createGain();
+  f.type = 'lowpass'; f.Q.value = 7; f.frequency.setValueAtTime(130, t);
+  for (let i = 0; i < wubs; i++) { f.frequency.linearRampToValueAtTime(1500, t + (i + 0.45) * long / wubs); f.frequency.linearRampToValueAtTime(130, t + (i + 1) * long / wubs); }
+  g.gain.setValueAtTime(loud, t); g.gain.setValueAtTime(loud, t + long * 0.9); g.gain.linearRampToValueAtTime(0.0001, t + long);
+  f.connect(g).connect(audio.destination);
+  for (const [type, times] of [['sawtooth', 1], ['square', 1.008], ['sine', 0.5]]) { const o = audio.createOscillator(); o.type = type; o.frequency.value = note * times; o.connect(f); o.start(t); o.stop(t + long); }
+}
+// Each bar: [bass note, how many wubs] for its two halves
+const WUBS = [[[73, 4], [73, 2]], [[87, 3], [65, 6]], [[73, 4], [110, 2]], [[58, 6], [65, 8]]];
+const CHIRPS = [587, 0, 0, 698, 0, 0, 440, 0, 0, 587, 0, 880, 0, 784, 0, 0];
+function playBossTune(dt) {
+  bossBeatTime -= dt;
+  if (bossBeatTime > 0) return;
+  bossBeatTime += 0.107; if (bossBeatTime < 0) bossBeatTime = 0.107;
+  const n = bossBeat % 16, bar = Math.floor(bossBeat / 16), b = bar % 10;   // 2 bars of robot noises, then 8 bars of wubs
+  bossBeat++;
+  if (b < 2) {
+    if (n % 4 === 0) tone(150, 40, 0.18, 'sine', 0.17);
+    if (CHIRPS[n]) tone(CHIRPS[n] / 2, CHIRPS[n] / 2, 0.08, 'square', 0.06);
+    if (b === 1 && n >= 8) { crash(0.05, 0.12, 2500); tone(200 + n * 60, 260 + n * 60, 0.1, 'sawtooth', 0.05); }
+    return;
+  }
+  if (n === 0 || n === 6 || n === 10 && b % 2) tone(160, 38, 0.24, 'sine', 0.2);
+  if (n === 8) { crash(0.2, 0.13, 3500); tone(260, 120, 0.12, 'triangle', 0.1); }
+  if (n % 2 === 0) crash(0.03, 0.06, 7000);
+  if (n % 8 === 0) { const [note, wubs] = WUBS[b % 4][n / 8]; wub(note, 0.107 * 8, wubs); }
+  if (b >= 6 && CHIRPS[n]) { tone(CHIRPS[n], CHIRPS[n], 0.1, 'square', 0.05); tone(CHIRPS[n] * 1.5, CHIRPS[n] * 1.5, 0.06, 'triangle', 0.05, 0.05); }
+}
+
+/* ===== THE GAME ===== */
+const SAVE_NAME = 'life-universe-ice-cream';
+let reached = 0;   // the furthest planet you got to
+try { reached = clamp(+localStorage.getItem(SAVE_NAME) || 0, 0, 3); } catch {}
+
+// mode: menu, card, play, beaten (the boss just popped), movie, end
+let mode = 'menu', clock = 0, level = 0, hero = 0, planet = PLANETS[0], paused = false;
+let bad = [], burgers = [], shots = [], rings = [], clouds = [], drops = [], bits = [], donuts = [], rocks = [];
+let boss = null, minisToCome = 0, miniTimer = 0, donutTimer = 0, beatenTimer = 0, shake = 0, hitTimer = 0;
+const me = { x: 0, y: 0, z: 0, vy: 0, yaw: 0, tilt: 0, health: HEALTH, safe: 0, pushX: 0, pushZ: 0, fireTimer: 0, spin: 0, kick: 0, step: 0, ice: 0, power: 1 };
+const keys = {}, thumb = { id: null, x: 0, y: 0 }, looker = { id: null }, firing = new Set();
+let usingTouch = matchMedia('(pointer: coarse)').matches;
+
+function setMode(next) {
+  mode = next;
+  $('hud').hidden = !(mode === 'play' || mode === 'beaten');
+  $('menu').hidden = mode !== 'menu'; $('card').hidden = mode !== 'card'; $('movie').hidden = mode !== 'movie'; $('end').hidden = mode !== 'end';
+  for (const id of ['fire', 'jump', 'freeze', 'pause']) $(id).hidden = !usingTouch;
+  firing.clear(); thumb.id = looker.id = null; $('stick').hidden = true;
+  if (mode !== 'play' && mode !== 'beaten' && locked()) document.exitPointerLock();
+}
+function setUpPlanet(n) {
+  level = n; planet = colors = PLANETS[n]; boss = null;
+  bad = []; burgers = []; shots = []; rings = []; clouds = []; drops = []; bits = []; donuts = []; rocks = [];
+  Object.assign(me, { x: 0, y: 0, z: -22, vy: 0, yaw: 0, tilt: 0, health: HEALTH, safe: 2, pushX: 0, pushZ: 0, ice: 0, power: 1 });
+  minisToCome = planet.minis; miniTimer = 1; donutTimer = 5; shake = 0; cold = 0;
+  for (let i = 0; i < 8; i++) { const a = (i < 4 ? 1 : -1) * (0.55 + (i % 4) * 0.62), r = 15 + (i * 7 % 3) * 4.5;   // the middle stays clear, so you can see the boss
+    rocks.push({ x: Math.sin(a) * r, z: Math.cos(a) * r, r: 1.5, yaw: i * 2, size: 1 + (i % 3) * 0.2 }); }
+}
+function showCard(top, name, text, button, then) {
+  $('card-top').textContent = top; $('card-name').textContent = name; $('card-text').textContent = text; $('go').textContent = button;
+  setMode('card'); $('go').onclick = then;
+}
+function beginPlanet(n) {
+  setUpPlanet(n);
+  showCard(`Planet ${n + 1} of 4: ${planet.place}`, planet.name, planet.text, 'Go!', play);
+}
+function play() { wakeSound(); paused = false; setMode('play'); grabMouse(); news(`Here come the ${planet.mini}!`); }
+function pause() {
+  if (mode !== 'play' || paused) return;
+  paused = true;
+  showCard(planet.place, 'Paused', 'Take a snack break. The bad guys will wait.', 'Keep Playing', () => { paused = false; setMode('play'); grabMouse(); });
+}
+let newsTimer = 0, radioTimer = 0;
+function news(text, long = 2.2) { $('news').textContent = text; $('news').style.opacity = 1; newsTimer = long; }
+// Your two teammates talk to you on the space radio
+const CHEERS = ['Nice shot!', 'Burger power!', 'You can do it!', 'Splat! Extra cheese!', 'Grab a donut if you get hurt!', 'Freeze time if it gets scary!'];
+function radio(text) { $('radio').textContent = `${pick(HEROES.filter((_, i) => i !== hero))[0]}: ${text}`; $('radio').style.opacity = 1; radioTimer = 2.6; }
+
+function addBad(isBoss) {
+  const a = isBoss ? 0 : Math.random() * TURN, r = isBoss ? 18 : ARENA - 5, size = isBoss ? 3.4 : 0.9;
+  const b = { isBoss, size, x: Math.sin(a) * r, y: isBoss ? 26 : 5, z: Math.cos(a) * r, vy: 0, yaw: a + Math.PI, r: 0.6 * size, tall: 2.1 * size, health: isBoss ? planet.health : 4 + level, speed: isBoss ? planet.speed : planet.miniSpeed + Math.random(),
+    flash: 0, step: Math.random() * 9, state: 'fall', timer: 0, count: 0, act: '', aim: null, side: 1, lean: 0 };
+  if (!isBoss && Math.hypot(b.x - me.x, b.z - me.z) < 12) { b.x *= -1; b.z *= -1; }   // never land on the player
+  bad.push(b);
+  return b;
+}
+function burst(x, y, z, list, count, speed, size = 0.3, long = 1) {
+  for (let i = 0; i < count && bits.length < 420; i++) bits.push({ m: pick(list), x, y, z, vx: spread(speed), vy: Math.random() * speed * 1.2, vz: spread(speed), g: 12, life: long * (0.6 + Math.random() * 0.6), long, size: size * (0.5 + Math.random()), turn: Math.random() * 6 });
+}
+const FOOD = ['#e23b2e', '#5cc22e', '#6b3417', '#e09a3e', '*ffe14d'].map(c => puffs[c]);
+
+function hurt(amount, fromX, fromZ) {
+  if (me.safe > 0 || mode !== 'play') return;
+  me.health -= amount; me.safe = 1.1; shake = 0.35; $('ouch').style.opacity = 0.8; SOUND.ouch();
+  const d = Math.hypot(me.x - fromX, me.z - fromZ) || 1;
+  me.pushX = (me.x - fromX) / d * 14; me.pushZ = (me.z - fromZ) / d * 14;
+  if (me.health <= 0) {
+    showCard('Oh no!', 'You got bonked!', `The ${boss ? planet.name : planet.mini + ' crew'} got you this time. Your burgers are still hot, so try again!`, 'Try Again', () => { setUpPlanet(level); play(); });
+  }
+}
+function jump() { if (mode === 'play' && me.y <= 0) { me.vy = JUMP; SOUND.jump(); } }
+function freezeTime() {
+  if (mode !== 'play' || me.power < 1 || me.ice > 0) return;
+  me.ice = FREEZE_SECONDS; me.power = 0; SOUND.freeze(); news('TIME IS FROZEN!', 1.4);
+}
+const forward = () => [Math.sin(me.yaw) * Math.cos(me.tilt), Math.sin(me.tilt), Math.cos(me.yaw) * Math.cos(me.tilt)];
+
+function shoot() {
+  const f = forward(), eye = [me.x, me.y + 1.7, me.z];
+  let aim = [f[0] * 40, f[1] * 40, f[2] * 40], best = Math.cos(usingTouch ? 0.2 : 0.09);
+  // A little help: if you nearly point at something bad, the burger goes at it
+  const targets = bad.map(b => [b.x, clamp(eye[1] + f[1] * Math.hypot(b.x - me.x, b.z - me.z), b.y + b.tall * 0.25, b.y + b.tall * 0.85), b.z]).concat(shots.filter(s => s.kind === 'rockets').map(s => [s.x, s.y, s.z]));
+  for (const t of targets) { const d = [t[0] - eye[0], t[1] - eye[1], t[2] - eye[2]], near = dot(unit(d), f); if (near > best) { best = near; aim = d; } }
+  const r = [-Math.cos(me.yaw), 0, Math.sin(me.yaw)], from = [eye[0] + r[0] * 0.4 + f[0] * 0.9, eye[1] - 0.35 + f[1] * 0.9, eye[2] + r[2] * 0.4 + f[2] * 0.9];
+  const d = unit([eye[0] + aim[0] - from[0] + spread(0.25), eye[1] + aim[1] - from[1] + spread(0.25), eye[2] + aim[2] - from[2] + spread(0.25)]);
+  burgers.push({ x: from[0], y: from[1], z: from[2], vx: d[0] * 46, vy: d[1] * 46, vz: d[2] * 46, life: 1.6, turn: Math.random() * 6 });
+  me.kick = 1; SOUND.shoot();
+}
+
+function popBad(b) {
+  bad.splice(bad.indexOf(b), 1);
+  if (!b.isBoss) {
+    burst(b.x, b.y + 1, b.z, FOOD, 16, 6, 0.22); SOUND.pop();
+    if (Math.random() < 0.18 && donuts.length < 4) donuts.push({ x: b.x, z: b.z });
+    if (Math.random() < 0.3) radio(pick(CHEERS));
+    return;
+  }
+  for (let i = 1; i < 6; i++) burst(b.x, b.y + b.tall * i / 6, b.z, FOOD, 40, 16, 0.6, 2.4);
+  for (let i = 0; i < 24; i++) bits.push({ m: burger, x: b.x, y: 4, z: b.z, vx: spread(14), vy: 6 + Math.random() * 14, vz: spread(14), g: 12, life: 3, long: 3, size: 1.6, turn: Math.random() * 6 });
+  for (const m of [...bad]) popBad(m);
+  shots = []; rings = []; drops = []; clouds = []; shake = 1; me.ice = 0; me.safe = 99;
+  SOUND.boom(); setTimeout(SOUND.win, 700);
+  mode = 'beaten'; beatenTimer = 5; boss = null;
+  reached = Math.max(reached, Math.min(level + 1, 3));
+  try { localStorage.setItem(SAVE_NAME, reached); } catch {}
+  news(`${planet.name} is beaten! Answer piece ${level + 1} of 4: "${planet.piece}"`, 5);
+}
+
+/* ===== HOW BOSSES THINK: walk, warn you, attack, repeat ===== */
+const WARNINGS = { toys: 'Toys incoming!', ring: 'JUMP over the ring!', stink: 'Stink bombs! Run!', charge: 'It is charging! Move sideways!', meteors: 'Meteors! Look out for red circles!', laser: 'LASER EYES! Keep running!', rockets: 'Rockets! Shoot them down!' };
+const ACT_TIME = { toys: 2, ring: 1.6, stink: 1.8, charge: 1.5, meteors: 3, laser: 3.2, rockets: 1.8 };
+function lob(b, kind, spreadBy) {   // throws something in a curve so it lands near you
+  const x = me.x + spread(spreadBy), z = me.z + spread(spreadBy), y = b.tall * 0.7, d = Math.hypot(x - b.x, z - b.z), t = clamp(d / 15, 0.9, 1.8);
+  shots.push({ kind, x: b.x, y, z: b.z, vx: (x - b.x) / t, vz: (z - b.z) / t, vy: (12 * t) / 2 - y / t, g: 12, life: 4, turn: 0 });
+}
+function bossThink(b, dt) {
+  const dx = me.x - b.x, dz = me.z - b.z, far = Math.hypot(dx, dz), angry = b.health < planet.health / 2;
+  b.timer -= dt;
+  if (b.state !== 'act' || b.act !== 'charge') { const turn = Math.atan2(Math.sin(Math.atan2(dx, dz) - b.yaw), Math.cos(Math.atan2(dx, dz) - b.yaw)); b.yaw += clamp(turn, -3 * dt, 3 * dt); }
+  b.lean = 0;
+  if (b.state === 'walk') {
+    const go = far > 12 ? 1 : far < 8 ? -0.6 : 0;
+    b.x += (dx / far * go + dz / far * 0.5 * b.side) * b.speed * dt; b.z += (dz / far * go - dx / far * 0.5 * b.side) * b.speed * dt; b.step += dt * 6;
+    if (b.timer <= 0) { b.state = 'warn'; b.timer = angry ? 0.8 : 1.05; b.act = planet.attacks[b.count++ % planet.attacks.length]; news(WARNINGS[b.act], 1.8); SOUND[planet.kind](); b.side *= -1; }
+  } else if (b.state === 'warn') {
+    b.lean = Math.sin(clock * 40) * 0.05;
+    if (b.timer <= 0) {
+      b.state = 'act'; b.timer = ACT_TIME[b.act]; b.next = 0; b.dir = [dx / far, dz / far];
+      if (b.act === 'laser') { b.aim = [b.x + dx * 0.4, b.z + dz * 0.4]; SOUND.laser(); }
+      if (b.act === 'ring') b.vy = 11;
+    }
+  } else if (b.state === 'act') {
+    b.next -= dt;
+    const every = (list) => { if (b.next > 0) return false; b.next = list; return true; };
+    if (b.act === 'toys' && every(angry ? 0.3 : 0.45)) lob(b, 'toys', 3);
+    if (b.act === 'stink' && every(angry ? 0.45 : 0.6)) lob(b, 'stink', 5);
+    if (b.act === 'rockets' && every(angry ? 0.45 : 0.6)) shots.push({ kind: 'rockets', x: b.x + spread(2), y: b.tall, z: b.z + spread(2), vx: spread(5), vy: 5, vz: spread(5), g: 0, life: 6, turn: 0 });
+    if (b.act === 'meteors' && every(angry ? 0.28 : 0.4)) drops.push({ x: me.x + spread(7), z: me.z + spread(7), y: 26 });
+    if (b.act === 'charge') {
+      b.x += b.dir[0] * 21 * dt; b.z += b.dir[1] * 21 * dt; b.step += dt * 18; b.lean = 0.25;
+      if (Math.hypot(b.x, b.z) > ARENA - 3) { b.timer = 0; shake = 0.4; crash(0.4, 0.3); }
+    }
+    if (b.act === 'laser') {
+      const ax = me.x - b.aim[0], az = me.z - b.aim[1], a = Math.hypot(ax, az), s = Math.min(a, (angry ? 7.8 : 6.8) * dt);
+      if (a > 0) { b.aim[0] += ax / a * s; b.aim[1] += az / a * s; }
+      if (a < 1.3 && me.y < 2) hurt(2, b.aim[0], b.aim[1]);
+      if (Math.random() < 0.5) burst(b.aim[0], 0.2, b.aim[1], [puffs['*ff7a1a'], puffs['*ffe14d']], 1, 4, 0.2, 0.5);
+    }
+    if (b.timer <= 0 && b.y <= 0) { b.state = 'walk'; b.timer = angry ? 1.6 : 2.5; b.aim = null; }
+  }
+  if (b.y > 0 || b.vy > 0) {   // a big hop that lands with a shock ring
+    b.y += b.vy * dt; b.vy -= 22 * dt;
+    if (b.y <= 0) { b.y = 0; b.vy = 0; rings.push({ x: b.x, z: b.z, r: 1.5, done: false }); shake = 0.4; crash(0.5, 0.35, 400); }
+  }
+  for (const r of [...rocks]) if (Math.hypot(r.x - b.x, r.z - b.z) < b.r + r.r && b.y < 1) { rocks.splice(rocks.indexOf(r), 1); burst(r.x, 1.5, r.z, [puffs['#ffffff'], puffs['*ffe14d']], 22, 9, 0.4); crash(0.3, 0.25); }
+}
+
+function updateBad(b, dt) {
+  if (b.state === 'fall') {
+    b.vy -= 25 * dt; b.y += b.vy * dt;
+    if (b.y <= 0) { b.y = 0; b.vy = 0; b.state = 'walk'; b.timer = 2; if (b.isBoss) { shake = 0.8; SOUND.boom(); SOUND[planet.kind](); burst(b.x, 0.5, b.z, [puffs['#ffffff']], 40, 12, 0.5); } }
+  } else if (b.isBoss) bossThink(b, dt);
+  else {
+    const dx = me.x - b.x, dz = me.z - b.z, d = Math.hypot(dx, dz) || 1;
+    b.yaw = Math.atan2(dx, dz); b.step += dt * 11;
+    b.x += dx / d * b.speed * dt; b.z += dz / d * b.speed * dt;
+    b.y = Math.abs(Math.sin(b.step * 0.5)) * 0.35;
+    for (const o of bad) if (o !== b && !o.isBoss) { const a = b.x - o.x, c = b.z - o.z, e = Math.hypot(a, c); if (e < 1.3 && e > 0) { b.x += a / e * dt * 4; b.z += c / e * dt * 4; } }
+    keepOffRocks(b, 0.6);
+  }
+  const far = Math.hypot(b.x, b.z), most = ARENA - b.r;
+  if (far > most) { b.x *= most / far; b.z *= most / far; }
+  if (Math.hypot(me.x - b.x, me.z - b.z) < b.r + 0.6 && me.y < b.y + b.tall && me.y + 1.8 > b.y) {
+    hurt(b.isBoss && b.act === 'charge' && b.state === 'act' ? 2 : 1, b.x, b.z);
+    const d = Math.hypot(b.x - me.x, b.z - me.z) || 1;
+    if (b.isBoss) { me.x = b.x + (me.x - b.x) / d * (b.r + 0.7); me.z = b.z + (me.z - b.z) / d * (b.r + 0.7); }   // you cannot stand inside a boss
+    else { b.x += (b.x - me.x) / d * 2; b.z += (b.z - me.z) / d * 2; }
+  }
+}
+function keepOffRocks(p, r) {
+  for (const k of rocks) { const dx = p.x - k.x, dz = p.z - k.z, d = Math.hypot(dx, dz) || 0.01, min = r + k.r; if (d < min) { p.x = k.x + dx / d * min; p.z = k.z + dz / d * min; } }
+}
+
+function updatePlayer(dt) {
+  let side = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), ahead = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
+  if (thumb.id !== null) { side = thumb.x; ahead = -thumb.y; }
+  const l = Math.max(1, Math.hypot(side, ahead)), s = Math.sin(me.yaw), c = Math.cos(me.yaw);
+  me.x += ((s * ahead - c * side) / l * WALK + me.pushX) * dt; me.z += ((c * ahead + s * side) / l * WALK + me.pushZ) * dt;
+  me.pushX *= Math.exp(-5 * dt); me.pushZ *= Math.exp(-5 * dt);
+  if (side || ahead) me.step += dt * 11;
+  if (keys.Space) jump();
+  me.vy -= GRAVITY * dt; me.y += me.vy * dt; if (me.y < 0) { me.y = 0; me.vy = 0; }
+  if (me.y < 2.6) keepOffRocks(me, 0.5);
+  const far = Math.hypot(me.x, me.z); if (far > ARENA) { me.x *= ARENA / far; me.z *= ARENA / far; }
+  me.safe -= dt; me.kick = Math.max(0, me.kick - dt * 9);
+  const wants = firing.size > 0 && mode === 'play';
+  me.spin += dt * (wants ? 26 : 1.5); me.fireTimer -= dt;
+  if (wants && me.fireTimer <= 0) { shoot(); me.fireTimer = 1 / BURGERS_PER_SECOND; }
+  if (me.ice > 0) { me.ice -= dt; if (me.ice <= 0) SOUND.melt(); } else me.power = Math.min(1, me.power + dt / FREEZE_WAIT);
+}
+
+function updateBits(dt) {
+  for (const p of bits) {
+    p.vy -= p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.life -= dt; p.turn += dt * 5;
+    if (p.y < 0.05 && p.g > 0) { p.y = 0.05; p.vy *= -0.4; p.vx *= 0.7; p.vz *= 0.7; }
+  }
+  bits = bits.filter(p => p.life > 0);
+}
+
+function update(dt) {
+  updatePlayer(dt);
+  const slow = me.ice > 0 ? 0 : dt;   // time for the bad guys. It is 0 when frozen
+  cold = mix(cold, me.ice > 0 ? 0.55 : 0, Math.min(1, dt * 8));
+
+  // New bad guys, then the boss
+  if (mode === 'play') {
+    miniTimer -= slow;
+    if (minisToCome > 0 && miniTimer <= 0 && bad.length < 4 + level) { addBad(false); minisToCome--; miniTimer = 1.1; }
+    if (!minisToCome && !bad.length && !boss) { boss = addBad(true); news(`${planet.name.toUpperCase()} IS HERE!`, 2.6); }
+    donutTimer -= slow;
+    if (donutTimer <= 0) { donutTimer = DONUT_SECONDS; if (donuts.length < 3) { const a = Math.random() * TURN, r = 4 + Math.random() * 22, d = { x: Math.sin(a) * r, z: Math.cos(a) * r }; keepOffRocks(d, 1); donuts.push(d); } }
+    if (!boss) { playMusic(dt); bossBeat = 0; } else if (!songWorks) playBossTune(dt);
+  }
+  if (slow) for (const b of [...bad]) { updateBad(b, slow); if (mode === 'card') return; }
+  for (const b of bad) b.flash = Math.max(0, b.flash - dt * 7);
+
+  // Burgers
+  for (const p of burgers) {
+    p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.life -= dt; p.turn += dt * 14;
+    const b = bad.find(b => Math.hypot(p.x - b.x, p.z - b.z) < b.r + 0.45 && p.y > b.y - 0.2 && p.y < b.y + b.tall + 0.3);
+    const s = !b && shots.find(s => s.kind === 'rockets' && Math.hypot(p.x - s.x, p.y - s.y, p.z - s.z) < 1.3);
+    if (b) {
+      p.life = 0; b.health--; b.flash = 1; hitTimer = 0.08; SOUND.splat(); burst(p.x, p.y, p.z, FOOD, 4, 4, 0.13, 0.5);
+      if (!b.isBoss) { b.x += p.vx * 0.012; b.z += p.vz * 0.012; }
+      if (b.health <= 0) { popBad(b); if (mode === 'beaten') break; }
+    } else if (s) { p.life = 0; s.life = 0; burst(s.x, s.y, s.z, [puffs['*ff7a1a'], puffs['*ffe14d']], 14, 6, 0.25); SOUND.pop(); }
+    else if (p.y < 0.1 || rocks.some(r => p.y < 2.6 && Math.hypot(p.x - r.x, p.z - r.z) < r.r)) { p.life = 0; burst(p.x, Math.max(p.y, 0.2), p.z, FOOD, 3, 3, 0.12, 0.4); }
+  }
+  burgers = burgers.filter(p => p.life > 0);
+
+  // Things thrown at you
+  for (const s of shots) {
+    if (s.kind === 'rockets' && slow) {
+      const d = unit([me.x - s.x, me.y + 1 - s.y, me.z - s.z]), k = Math.min(1, slow * 2.2);
+      s.vx = mix(s.vx, d[0] * 10, k); s.vy = mix(s.vy, d[1] * 10, k); s.vz = mix(s.vz, d[2] * 10, k);
+      if (Math.random() < 0.5) bits.push({ m: puffs['#ffffff'], x: s.x, y: s.y, z: s.z, vx: 0, vy: 0.5, vz: 0, g: 0, life: 0.5, long: 0.5, size: 0.18, turn: 0 });
+    }
+    s.vy -= s.g * slow; s.x += s.vx * slow; s.y += s.vy * slow; s.z += s.vz * slow; s.life -= slow; s.turn += slow * 6;
+    if (slow && Math.hypot(me.x - s.x, me.y + 1 - s.y, me.z - s.z) < 1.25) { s.life = 0; hurt(1, s.x - s.vx, s.z - s.vz); burst(s.x, s.y, s.z, [puffs['*ff7a1a']], 8, 5, 0.2); }
+    if (s.y < 0.3) { s.life = 0; if (s.kind === 'stink') clouds.push({ x: s.x, z: s.z, life: 5 }); burst(s.x, 0.3, s.z, [puffs[s.kind === 'stink' ? '#8fcf3a' : '*ffe14d']], 8, 4, 0.2); }
+    if (mode === 'card') return;
+  }
+  shots = shots.filter(s => s.life > 0);
+  for (const r of rings) {
+    r.r += 13 * slow;
+    if (slow && !r.done && Math.abs(Math.hypot(me.x - r.x, me.z - r.z) - r.r) < 0.7) { if (me.y < 0.7) { r.done = true; hurt(1, r.x, r.z); } }
+  }
+  rings = rings.filter(r => r.r < ARENA * 1.6);
+  for (const c of clouds) { c.life -= slow; if (slow && me.y < 1.8 && Math.hypot(me.x - c.x, me.z - c.z) < 2.6) hurt(1, c.x, c.z); }
+  clouds = clouds.filter(c => c.life > 0);
+  for (const d of drops) {
+    d.y -= 19 * slow;
+    if (d.y <= 0) { burst(d.x, 0.5, d.z, [puffs['*ff7a1a'], puffs['#6b3417']], 14, 8, 0.35); crash(0.3, 0.22, 500); shake = Math.max(shake, 0.2); if (Math.hypot(me.x - d.x, me.z - d.z) < 2.3 && me.y < 2.5) hurt(1, d.x, d.z); }
+  }
+  drops = drops.filter(d => d.y > 0);
+  if (mode === 'card') return;
+
+  // Donuts
+  donuts = donuts.filter(d => {
+    if (me.health >= HEALTH || Math.hypot(me.x - d.x, me.z - d.z) > 1.7) return true;
+    me.health = Math.min(HEALTH, me.health + DONUT_HEALS); SOUND.donut(); burst(d.x, 1, d.z, [puffs['#ff6fb5'], puffs['*7af0ff']], 14, 5, 0.15); radio('Mmm, donut!');
+    return false;
+  });
+  updateBits(dt);
+  shake = Math.max(0, shake - dt * 1.6); hitTimer -= dt;
+
+  if (mode === 'beaten') { beatenTimer -= dt; if (beatenTimer <= 0) level < 3 ? beginPlanet(level + 1) : startMovie(); }
+}
+
+/* ===== DRAW THE FIGHT ===== */
+function drawBad(b, frozen) {
+  const parts = BODIES[planet.kind], tint = b.flash > 0 ? [1, 1, 1, b.flash * 0.6] : b.state === 'warn' ? [1, 0.2, 0.1, 0.25 + 0.2 * Math.sin(clock * 18)] : null;
+  const wobble = frozen ? 0 : Math.sin(clock * 3 + b.step) * 0.025, base = place(b.x, b.y, b.z, b.yaw, b.lean, Math.sin(b.step) * 0.06, b.size, b.size * (1 + wobble), b.size);
+  put(parts.body, base, tint);
+  const wave = b.state === 'warn' || b.state === 'act' && b.act !== 'charge' ? 1 : 0;
+  for (const [m, x, y, z, swing, out] of parts.limbs) put(m, times(base, place(x, y, z, 0, Math.sin(b.step) * swing * 0.7 - (out ? wave * 2.2 + 0.3 : 0), out * swing)), tint);
+  shadow(b.x, b.z, b.r * 1.5);
+}
+const drawBits = () => { for (const p of bits) put(p.m, place(p.x, p.y, p.z, p.turn, p.turn * 0.7, 0, p.size * clamp(p.life / p.long * 2, 0, 1))); };
+function drawWorld() {
+  const frozen = me.ice > 0;
+  for (const r of rocks) { put(ROCKS[planet.rock], place(r.x, 0, r.z, r.yaw, 0, 0, r.size)); shadow(r.x, r.z, r.r * 1.4); }
+  for (let i = 0; i < 40; i++) put(post, place(Math.sin(i * TURN / 40) * (ARENA + 1), 0, Math.cos(i * TURN / 40) * (ARENA + 1)));
+  for (const b of bad) drawBad(b, frozen);
+  for (const p of burgers) put(burger, place(p.x, p.y, p.z, p.turn, p.turn * 0.6, 0, 0.55));
+  for (const s of shots) {
+    const v = Math.hypot(s.vx, s.vy, s.vz) || 1;
+    if (s.kind === 'rockets') put(rocket, place(s.x, s.y, s.z, Math.atan2(s.vx, s.vz), -Math.asin(s.vy / v), 0, 1.3));
+    else put(s.kind === 'stink' ? stinkBall : toy, place(s.x, s.y, s.z, s.turn, s.turn * 0.8, 0, 1.2));
+    shadow(s.x, s.z, 0.6);
+  }
+  for (const r of rings) for (let i = 0; i < 44; i++) { const a = i / 44 * TURN, x = r.x + Math.sin(a) * r.r, z = r.z + Math.cos(a) * r.r; if (Math.hypot(x, z) < ARENA + 1) put(glowBlock, place(x, 0.25, z, a, 0, 0, Math.max(0.2, r.r * 0.073), 0.25, 0.22)); }
+  for (const c of clouds) for (let i = 0; i < 7; i++) { const a = i * 0.9 + clock * (frozen ? 0 : 0.5); later(puffs['#8fcf3a'], place(c.x + Math.sin(a) * 1.5, 0.7 + (i % 3) * 0.45, c.z + Math.cos(a) * 1.5, 0, 0, 0, 1.15 * Math.min(1, c.life)), null, 0.42); }
+  for (const d of drops) { put(meteor, place(d.x, d.y + 1, d.z, d.y * 0.2, 0, 0, 1.5)); later(flatDisc.red, place(d.x, 0.05, d.z, 0, 0, 0, 2.3 * (1 - d.y / 34), 1, 2.3 * (1 - d.y / 34)), null, 0.55); }
+  for (const d of donuts) { put(donut, place(d.x, 1.1 + Math.sin(clock * 2.5 + d.x) * 0.2, d.z, clock * 1.6, 0.9, 0, 1.3)); shadow(d.x, d.z, 0.8); }
+  drawBits();
+  if (boss && boss.aim) for (const s of [-1, 1]) {
+    const c = Math.cos(boss.yaw), n = Math.sin(boss.yaw), from = [boss.x + (c * 0.13 * s + n * 0.32) * boss.size, boss.y + 1.88 * boss.size, boss.z + (-n * 0.13 * s + c * 0.32) * boss.size], to = [boss.aim[0], 0.1, boss.aim[1]];
+    stretch(beamModel.red, from, to, 0.16 + Math.sin(clock * 50) * 0.03); stretch(beamModel.white, from, to, 0.08);
+  }
+}
+function drawGun() {
+  gl.clear(gl.DEPTH_BUFFER_BIT);
+  gl.uniformMatrix4fv(u.uView, false, place(0, 0, 0)); gl.uniform3f(u.uEye, 0, 0, 0); gl.uniform1f(u.uCold, 0);
+  const at = place(0.5, -0.42 + Math.sin(me.step) * 0.012, -0.85 + me.kick * 0.04, 0.08, me.kick * 0.03, 0, 0.8);
+  put(gun, at); put(gloves[hero], at); put(barrels, times(at, place(0, 0, 0, 0, 0, me.spin)));
+  put(burger, times(at, place(0, 0.34, 0.12, clock, 0, 0, 0.17)));
+  if (me.kick > 0.6) put(puffs['*ffe14d'], times(at, place(0, 0, -0.85, 0, 0, me.spin, 0.07, 0.07, 0.12)));
+}
+
+let shownHealth = '';
+function drawHud(dt) {
+  const h = '🍩'.repeat(Math.max(0, me.health)) + `<i>${'🍩'.repeat(HEALTH - Math.max(0, me.health))}</i>`;
+  if (h !== shownHealth) $('health').innerHTML = shownHealth = h;
+  $('power').firstChild.textContent = me.ice > 0 ? 'FROZEN!' : me.power >= 1 ? (usingTouch ? 'Freeze time: READY!' : 'Freeze time: press E!') : 'Freeze time: filling up';
+  $('power').querySelector('i').style.width = (me.ice > 0 ? me.ice / FREEZE_SECONDS : me.power) * 100 + '%';
+  $('left').textContent = boss || mode === 'beaten' ? '' : `${planet.mini} left: ${minisToCome + bad.length}`;
+  $('boss').hidden = !boss;
+  if (boss) { $('boss').firstChild.textContent = planet.name; $('boss').querySelector('i').style.width = boss.health / planet.health * 100 + '%'; }
+  $('aim').className = hitTimer > 0 ? 'hit' : '';
+  $('ice').style.opacity = me.ice > 0 ? 0.7 : 0;
+  $('ouch').style.opacity = Math.max(0, $('ouch').style.opacity - dt * 1.6);
+  if ((newsTimer -= dt) <= 0) $('news').style.opacity = 0;
+  if ((radioTimer -= dt) <= 0) $('radio').style.opacity = 0;
+}
+
+/* ===== THE MOVIE AT THE END ===== */
+// Each part: seconds, words, where the camera starts, where it ends, and what it looks at
+const you = () => HEROES[hero][0], pals = () => HEROES.filter((_, i) => i !== hero).map(h => h[0]);
+const MOVIE = [
+  { long: 5.5, say: () => 'You beat ALL the bad guys! Everybody is so happy!', from: [-14, 9, 19], to: [9, 5, 17], at: [0, 2, 0], start: SOUND.win },
+  { long: 5, say: () => `${pals()[0]}: You did it, ${you()}!   ${pals()[1]}: Best burger blaster EVER!`, from: [3, 2.6, 9], to: [1.5, 2.4, 7], at: [2, 1.9, 0] },
+  { long: 7, say: () => 'Now we know the Answer to life, the universe and ice cream...  42 SCOOPS!', from: [0, 2.5, 13], to: [0, 15, 24], at: [0, 2, -4], lookEnd: [0, 11, -5], start: SOUND.king },
+  { long: 5.5, say: () => `Everybody: ${you()} should be our new king!`, from: [-1, 4, 9], to: [0, 3, 6.5], at: [-0.5, 2.2, 0], start: SOUND.jump },
+  { long: 5.5, say: () => `ALL HAIL KING ${you().toUpperCase()}!`, from: [2.5, 2, 5], to: [-1, 2.8, 5], at: [1, 2.2, 0], start: SOUND.king },
+  { long: 4.5, say: () => 'Old King: Wait a minute. That was MY crown!', from: [-1.5, 2.4, 5], to: [-2.4, 2.2, 3.8], at: [-2.6, 2, 0], start: SOUND.sock },
+  { long: 6, say: () => `Old King: GRRRRR! This is NOT over, King ${you()}!`, from: [-2.5, 2.2, 3.8], to: [-2.6, 2.1, 2], at: [-2.6, 2.05, 0], start: SOUND.trex },
+];
+let part = 0, partTime = 0;
+function startMovie() { colors = PARTY; cold = 0; part = -1; bits = []; setMode('movie'); nextPart(); }
+function nextPart() {
+  part++; partTime = 0;
+  if (part >= MOVIE.length) { setMode('end'); part = MOVIE.length - 1; partTime = 99; return; }
+  $('words').textContent = MOVIE[part].say();
+  if (MOVIE[part].start) MOVIE[part].start();
+}
+const crowd = Array.from({ length: 64 }, (_, i) => { const row = Math.floor(i / 16), a = (i % 16 - 7.5) / 16 * 4.6 + row * 0.1, r = 10 + row * 2.2; return { x: Math.sin(a) * r, z: -Math.cos(a) * r * 0.9, kind: (i * 5 + row) % 7, beat: i * 1.7 }; }).filter(p => p.z > -9 || Math.abs(p.x) > 9.5);
+
+function updateMovie(dt) {
+  partTime += dt; updateBits(dt);
+  if (part < 5 && bits.length < 240) for (let i = 0; i < 2; i++) bits.push({ m: pick(confetti), x: spread(14), y: 14, z: spread(12), vx: spread(1.5), vy: -2, vz: spread(1.5), g: 0.6, life: 5, long: 5, size: 0.15, turn: Math.random() * 6 });
+  if (part === 6) { shake = 0.25; if (bits.length < 300) for (const s of [-1, 1]) bits.push({ m: puffs['#ffffff'], x: -2.6 + s * 0.5, y: 2.5, z: 0, vx: s * 2.5 + spread(0.5), vy: 1.6, vz: spread(0.4), g: 0, life: 0.7, long: 0.7, size: 0.13, turn: 0 }); }
+  if (partTime > MOVIE[part].long) nextPart();
+}
+function movieCamera() {
+  const p = MOVIE[part], t = smooth(partTime / p.long), at = [0, 1, 2].map(i => mix(p.from[i], p.to[i], t) + (part === 6 ? spread(0.02) : 0)), look = [0, 1, 2].map(i => mix(p.at[i], (p.lookEnd || p.at)[i], t));
+  aimCamera(at, [look[0] - at[0], look[1] - at[1], look[2] - at[2]]);
+}
+function person(body, armModel, x, y, z, yaw, size, up, beatAt = 0) {   // up: 1 is arms in the air
+  const base = place(x, y, z, yaw, 0, 0, size);
+  put(body, base);
+  for (const s of [-1, 1]) put(armModel, times(base, place(0.38 * s, 1.08, 0, 0, 0, s * mix(0.35, 2.6 + Math.sin(clock * 9 + beatAt) * 0.25, up))));
+}
+function drawMovie() {
+  const hop = b => Math.abs(Math.sin(clock * 5 + b)), happy = part < 5, floor = 0.69;
+  put(castle, place(0, 0, -15)); put(stage, place(0, 0, 0));
+  for (const p of crowd) { const y = happy ? hop(p.beat) * 0.7 : 0; person(folk[p.kind], folkArms[p.kind], p.x, y, p.z, Math.atan2(-p.x, -p.z), 1, happy ? 1 : 0, p.beat); shadow(p.x, p.z, 0.5); }
+  // You, your two teammates, and the old king
+  person(heroBodies[hero], heroArms[hero], 1, floor + (part === 4 ? hop(0) * 0.25 : 0), 0, 0, 1, part === 4 || part === 0 ? 1 : 0);
+  HEROES.forEach((_, i) => { if (i === hero) return; const x = HEROES.filter((_, j) => j !== hero).indexOf(HEROES[i]) ? 3.9 : 2.5; person(heroBodies[i], heroArms[i], x, floor + (happy ? hop(i) * 0.4 : 0), -0.4, 0, 1, happy ? 1 : 0, i); });
+  const mad = part > 5 || part === 5 && partTime > 2.4, kingX = -2.6 + (mad ? Math.sin(clock * 45) * 0.03 : 0);
+  person(mad ? madKing : oldKing, kingArm, kingX, floor, 0, 0, 1, mad ? 0.85 : 0);
+  // The crown floats from the old king to you
+  const t = part < 3 ? 0 : part > 3 ? 1 : smooth((partTime - 1) / 3), bounce = part === 4 ? hop(0) * 0.25 : 0;
+  put(crown, place(mix(kingX, 1, t), floor + mix(1.88, 1.92, t) + Math.sin(t * Math.PI) * 1.8 + bounce, 0, t * TURN, 0, 0, 1));
+  // 42 scoops of ice cream, one by one
+  if (part >= 2) {
+    const n = part > 2 ? 42 : Math.min(42, Math.floor(partTime * 9));
+    put(bigCone, place(0, 0.7, -5.5));
+    for (let i = 0; i < n; i++) put(scoops[i % 7], place(Math.sin(i * 1.3) * 0.22, 4.1 + i * 0.42, -5.5 + Math.cos(i * 1.3) * 0.22, 0, 0, 0, 1.15 - i * 0.017));
+    if (n === 42) put(puffs['#e23b2e'], place(0, 22, -5.5, 0, 0, 0, 0.4));
+  }
+  drawBits();
+  let tags = '';
+  if (part === 1 || part === 4) HEROES.forEach(([name], i) => { const x = i === hero ? 1 : HEROES.filter((_, j) => j !== hero).indexOf(HEROES[i]) ? 3.9 : 2.5; tags += tagAt(name, [x, i === hero ? 3.4 : 3.2, 0]); });
+  $('tags').innerHTML = tags;
+}
+function tagAt(name, p) {   // a name floating above someone
+  const v = times(camera.lens, times(camera.view, place(...p))), w = v[15];
+  return w > 0 ? `<div class="tag" style="left:${50 + v[12] / w * 50}cqw;top:${41 - v[13] / w * 50}cqh">${name}</div>` : '';
+}
+
+/* ===== CONTROLS ===== */
+const locked = () => document.pointerLockElement === canvas;
+function grabMouse() {
+  if (usingTouch || !canvas.requestPointerLock) return;
+  try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch {}   // if it says no, you can still drag to look
+}
+const turnHead = (dx, dy, speed) => { me.yaw -= dx * speed; me.tilt = clamp(me.tilt - dy * speed, -1.3, 1.4); };
+document.addEventListener('pointerlockchange', () => { if (!locked()) pause(); });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; firing.clear(); pause(); });
+addEventListener('keydown', e => {
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) && (mode === 'play' || mode === 'movie')) e.preventDefault();
+  if (e.repeat) return;
+  keys[e.code] = true;
+  if (e.code === 'KeyE' || e.code === 'ShiftLeft') freezeTime();
+  if (e.code === 'KeyF') firing.add('key');
+  if (e.code === 'KeyM') quiet = !quiet;
+  if (e.code === 'KeyP' || e.code === 'Escape') pause();
+  if (mode === 'movie' && e.code === 'Space' && partTime > 0.5) nextPart();
+});
+addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyF') firing.delete('key'); });
+document.addEventListener('mousemove', e => { if (mode === 'play' && !usingTouch && (locked() || e.buttons)) turnHead(clamp(e.movementX, -200, 200), clamp(e.movementY, -200, 200), MOUSE_SPEED); });
+document.addEventListener('contextmenu', e => e.preventDefault());
+
+addEventListener('pointerdown', e => {
+  if (e.pointerType === 'touch' && !usingTouch) { usingTouch = true; showHow(); if (mode === 'play') for (const id of ['fire', 'jump', 'freeze', 'pause']) $(id).hidden = false; }
+}, true);
+$('game').addEventListener('pointerdown', e => {
+  if (mode === 'movie') { if (partTime > 0.5) nextPart(); return; }
+  if (mode !== 'play' || e.target.id === 'pause') return;
+  if (e.pointerType !== 'touch') { if (!locked()) grabMouse(); if (e.button === 2) freezeTime(); else firing.add('mouse'); return; }
+  if (e.target.id === 'jump') return jump();
+  if (e.target.id === 'freeze') return freezeTime();
+  const r = canvas.getBoundingClientRect();
+  if (e.target.id === 'fire') firing.add(e.pointerId);
+  else if (e.clientX - r.left < r.width * 0.42) {
+    Object.assign(thumb, { id: e.pointerId, x: 0, y: 0, startX: e.clientX, startY: e.clientY });
+    $('stick').hidden = false; $('stick').style.left = e.clientX - r.left + 'px'; $('stick').style.top = e.clientY - r.top + 'px'; $('stick').firstChild.style.transform = '';
+    return;
+  }
+  if (looker.id === null || e.target.id === 'fire') Object.assign(looker, { id: e.pointerId, x: e.clientX, y: e.clientY });
+});
+addEventListener('pointermove', e => {
+  if (e.pointerId === thumb.id) {
+    const size = canvas.clientHeight * 0.1, x = (e.clientX - thumb.startX) / size, y = (e.clientY - thumb.startY) / size, l = Math.max(1, Math.hypot(x, y));
+    thumb.x = x / l; thumb.y = y / l; $('stick').firstChild.style.transform = `translate(${thumb.x * size}px, ${thumb.y * size}px)`;
+  } else if (e.pointerId === looker.id) { turnHead(e.clientX - looker.x, e.clientY - looker.y, 2.6 / canvas.clientHeight); looker.x = e.clientX; looker.y = e.clientY; }
+});
+for (const name of ['pointerup', 'pointercancel']) addEventListener(name, e => {
+  firing.delete(e.pointerId); if (e.pointerType !== 'touch') firing.delete('mouse');
+  if (e.pointerId === thumb.id) { thumb.id = null; $('stick').hidden = true; }
+  if (e.pointerId === looker.id) looker.id = null;
+});
+$('pause').onclick = pause;
+
+/* ===== THE MENU ===== */
+let startAt = reached;
+function showHow() {
+  $('how').innerHTML = (usingTouch ? [['Walk', 'Drag on the left side'], ['Look', 'Drag on the right side'], ['Buttons', 'Burgers, jump and freeze time']]
+    : [['W A S D', 'Walk'], ['Mouse', 'Look around, and hold click to shoot burgers'], ['Space', 'Jump over shock rings'], ['E', 'Freeze time'], ['P / M', 'Pause / sound on and off']]).map(([a, b]) => `<b>${a}</b><span>${b}</span>`).join('');
+}
+function showMenu() {
+  setUpPlanet(startAt = reached); paused = false; setMode('menu'); showHow();
+  $('heroes').innerHTML = $('planets').innerHTML = '';
+  HEROES.forEach(([name, color], i) => { const b = document.createElement('button'); b.textContent = name; b.style.background = color; b.onclick = () => { hero = i; wakeSound(); beginPlanet(startAt); }; $('heroes').append(b); });
+  if (reached) PLANETS.slice(0, reached + 1).forEach((p, i) => {
+    const b = document.createElement('button'); b.textContent = `${i + 1}. ${p.place}`; b.setAttribute('aria-pressed', i === startAt);
+    b.onclick = () => { startAt = i; setUpPlanet(i); [...$('planets').children].forEach((c, j) => c.setAttribute('aria-pressed', j === i)); };
+    $('planets').append(b);
+  });
+}
+$('next-game').onclick = () => location.href = '../life-universe-ice-cream-2/index.html';
+$('quit').onclick = $('again').onclick = showMenu;
+
+/* ===== RUN: this happens about 60 times every second ===== */
+let last = 0;
+function frame(now) {
+  const dt = Math.min(0.033, (now - last) / 1000 || 0); last = now;
+  step(dt);
+  requestAnimationFrame(frame);
+}
+function step(dt) {
+  clock += dt; updateBossSong();
+  if (mode === 'play' || mode === 'beaten') update(dt);
+  else if (mode === 'movie') updateMovie(dt);
+  if (mode === 'end') return;
+  if (mode === 'movie') { movieCamera(); startPicture(); drawMovie(); drawGlass(); return; }
+  if (mode === 'menu' || mode === 'card' && !paused && !bad.length) {   // show off the bad guy behind the menu
+    aimCamera([Math.sin(clock * 0.2) * 3 - 4, 3, -9], [4 - Math.sin(clock * 0.2) * 3, 0.6, 10]); startPicture(); drawWorld();
+    drawBad({ x: 0, y: 0, z: 2, yaw: Math.PI + Math.sin(clock) * 0.3, size: 3, r: 1.8, step: clock * 4, flash: 0, state: '', lean: 0 }, false); drawGlass(); return;
+  }
+  aimCamera([me.x + spread(shake) * 0.3, me.y + 1.7 + Math.sin(me.step) * 0.05 + spread(shake) * 0.3, me.z], forward());
+  startPicture(); drawWorld(); drawGlass(); drawGun(); drawHud(dt);
+}
+showMenu();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

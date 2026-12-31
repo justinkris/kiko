@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Food Fight</title>
+<style>
+  /* ===== LOOKS ===== */
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { background: #2b1420; color: #fff; min-height: 100vh; font-family: 'Arial Black', Arial, sans-serif;
+    display: flex; flex-direction: column; align-items: center; justify-content: safe center; overflow-x: hidden; }
+  #stage { position: relative; width: min(100vw, 177.7vh); }
+  canvas { display: block; }
+  #game { width: 100%; aspect-ratio: 16 / 9; }
+  .screen { position: absolute; inset: 0; min-height: 100%; background: #2b1420ee; display: flex; flex-direction: column;
+    align-items: center; justify-content: safe center; gap: 14px; padding: 14px; text-align: center; overflow: auto; }
+  h1 { font-size: clamp(38px, 9vw, 100px); line-height: 1; color: #ffe45c; text-shadow: 5px 5px 0 #c92c3d; }
+  h2 { font-size: clamp(22px, 4vw, 42px); color: #ffe45c; }
+  p { font-size: clamp(14px, 1.8vw, 19px); line-height: 1.4; font-family: Arial, sans-serif; font-weight: bold; }
+  button { font: inherit; font-size: clamp(15px, 2vw, 21px); padding: 11px 20px; border-radius: 14px; border: 4px solid #fff;
+    background: #c92c3d; color: #fff; cursor: pointer; }
+  button:hover { background: #a51f2f; }
+  button:focus-visible { outline: 5px solid #ffe45c; outline-offset: 2px; }
+  .row { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; }
+  #cards { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; width: 100%; max-width: 1050px; }
+  #cards button { background: #57304a; padding: 8px 4px; font-size: clamp(12px, 1.7vw, 19px); }
+  #cards button:hover, #cards button:focus-visible { background: #1f6fb2; }
+  #cards button:disabled { opacity: .45; cursor: default; background: #57304a; }
+  #cards canvas { width: 100%; }
+  #cards small { display: block; font: bold 13px Arial, sans-serif; min-height: 32px; }
+  table { border-collapse: collapse; font: bold clamp(13px, 1.6vw, 17px) Arial, sans-serif; }
+  td, th { padding: 3px 14px; }
+  a { color: #fff; font-size: 15px; }
+  #touch { width: 100%; display: flex; justify-content: space-between; padding: 12px; gap: 12px; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #touch div { display: flex; gap: 8px; }
+  #touch button { padding: 0 10px; min-width: 52px; height: 58px; font-size: 14px; touch-action: none; }
+  @media (max-width: 700px) {
+    #cards { grid-template-columns: repeat(3, 1fr); }
+    .screen { position: fixed; }
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="game" width="960" height="540" role="img" aria-label="Two foods fighting in a cafeteria"></canvas>
+
+  <section class="screen" id="title">
+    <h1>FOOD FIGHT</h1>
+    <div class="row"><button id="solo">1 Player</button><button id="duo">2 Players</button></div>
+    <table>
+      <tr><th></th><th>Move and jump</th><th>Block</th><th>Punch</th><th>Kick</th><th>Special</th></tr>
+      <tr><th>Player 1</th><td>A D, W</td><td>S</td><td>F</td><td>G</td><td>H</td></tr>
+      <tr><th>Player 2</th><td>Arrow keys</td><td>Down</td><td>J</td><td>K</td><td>L</td></tr>
+    </table>
+    <p>In 1 Player you can use either set of keys. Win 2 rounds to win the fight!<br>Specials use up half of your yellow bar. Land hits to fill it. P pauses, M turns sound off.</p>
+    <a href="../index.html">All games</a>
+  </section>
+
+  <section class="screen" id="select" hidden>
+    <h2 id="pickText"></h2>
+    <div id="cards"></div>
+    <button id="selBack">Back</button>
+  </section>
+
+  <section class="screen" id="message" hidden>
+    <h2 id="msgTitle" style="font-size:clamp(30px,6vw,68px)"></h2>
+    <p id="msgText"></p>
+    <div class="row"><button id="msgGo"></button><button id="msgQuit">Quit</button></div>
+  </section>
+</div>
+<div id="touch" hidden>
+  <div><button data-k="left" aria-label="Left">◀</button><button data-k="right" aria-label="Right">▶</button><button data-k="up">Jump</button><button data-k="block">Block</button></div>
+  <div><button data-k="punch">Punch</button><button data-k="kick">Kick</button><button data-k="special">Special</button></div>
+</div>
+
+<script>
+// ===== THE FIGHTERS =====  speed = walking, power = how hard they hit, hp = health
+const FOODS = {
+  pizza:    { name: 'Pizza',    special: 'Pepperoni Throw',   speed: 4.2, power: 0.97, hp: 98,  crumbs: ['#ffd257', '#c0392b'] },
+  taco:     { name: 'Taco',     special: 'Crunchy Slam',      speed: 3.9, power: 1.12, hp: 108, crumbs: ['#f2b84b', '#6cbf4b'] },
+  hotdog:   { name: 'Hot Dog',  special: 'Slippery Mustard',  speed: 4.1, power: 1.05, hp: 103, crumbs: ['#e2a65c', '#ffdc2e'] },
+  donut:    { name: 'Donut',    special: 'Donut Roll',        speed: 4.5, power: 1.08, hp: 103, crumbs: ['#ff8fc0', '#d99a55'] },
+  sushi:    { name: 'Sushi',    special: 'Ninja Chopsticks',  speed: 4.9, power: 1.08, hp: 98,  crumbs: ['#ffffff', '#ff8a5c'] },
+  broccoli: { name: 'Broccoli', special: 'Veggie Rain',       speed: 3.7, power: 1.0,  hp: 104, crumbs: ['#3f9b45', '#a8d672'] }
+};
+const MOVES = {
+  punch: { start: 5, end: 9,  total: 18, range: 112, dmg: 6,  stun: 16, push: 4 },
+  kick:  { start: 9, end: 14, total: 30, range: 130, dmg: 10, stun: 20, push: 8 }
+};
+const SPECIAL_LENGTH = { pizza: 42, taco: 70, hotdog: 36, donut: 54, sushi: 48, broccoli: 46 };
+const SPECIAL_COST = 50, GROUND = 460, W = 960;
+
+const $ = id => document.getElementById(id);
+const ctx = $('game').getContext('2d');
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const INK = '#3a1c10';
+let G = null;          // the fight happening now
+let mode, picks, ladder, step1, playing = false, paused = false;
+
+// ===== SOUND =====
+let audio, muted = false;
+function beep(freq, to, len, type = 'square', vol = 0.08) {
+  if (muted || !audio) return;
+  const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+  o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(to, t + len);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + len);
+  o.connect(g).connect(audio.destination); o.start(t); o.stop(t + len);
+}
+
+// ===== BUTTONS AND KEYS =====
+const KEYS = [
+  { KeyA: 'left', KeyD: 'right', KeyW: 'up', KeyS: 'block', KeyF: 'punch', KeyG: 'kick', KeyH: 'special' },
+  { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'block', KeyJ: 'punch', KeyK: 'kick', KeyL: 'special' }
+];
+const ATTACKS = ['punch', 'kick', 'special'];
+const freshInput = () => ({ held: new Set(), buffer: {} });
+let inputs = [freshInput(), freshInput()];
+function press(player, action, source) {
+  inputs[player].held.add(action + source);
+  if (ATTACKS.includes(action) || action === 'up') inputs[player].buffer[action] = 8;  // remember quick taps
+}
+function release(player, action, source) { inputs[player].held.delete(action + source); }
+const isHeld = (inp, a) => inp.held.has(a + 0) || inp.held.has(a + 1) || inp.held.has(a + 't');
+
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.code === 'KeyM' && !e.repeat) muted = !muted;
+  if (!playing) return;
+  if ((e.code === 'KeyP' || e.code === 'Escape') && !e.repeat) { paused ? resume() : pause(); return; }
+  if (paused) return;
+  KEYS.forEach((set, i) => {
+    if (!set[e.code]) return;
+    e.preventDefault();
+    if (!e.repeat) press(mode === 'solo' ? 0 : i, set[e.code], i);
+  });
+});
+addEventListener('keyup', e => KEYS.forEach((set, i) => { if (set[e.code]) release(mode === 'solo' ? 0 : i, set[e.code], i); }));
+addEventListener('blur', () => { if (playing && !paused) pause(); });
+for (const b of document.querySelectorAll('#touch button')) {
+  b.onpointerdown = e => { e.preventDefault(); if (playing && !paused) press(0, b.dataset.k, 't'); };
+  b.onpointerup = b.onpointercancel = b.onpointerleave = () => release(0, b.dataset.k, 't');
+  b.oncontextmenu = e => e.preventDefault();
+}
+
+// ===== FIGHT RULES =====
+function makeFighter(kind, side, boss) {
+  const hp = Math.round(FOODS[kind].hp * (boss ? 1.15 : 1));
+  return { kind, side, boss, size: boss ? 1.18 : 1, hp, maxHp: hp, showHp: hp, meter: 50, wins: 0, ai: null,
+    x: side ? 700 : 260, y: 0, vx: 0, vy: 0, face: side ? -1 : 1, state: 'idle', t: 0, stun: 0, safe: 0, combo: 0, hitDone: false };
+}
+function newFight(a, b, opts = {}) {
+  G = { f: [makeFighter(a, 0), makeFighter(b, 1, opts.boss)], shots: [], bits: [], round: 1, phase: 'intro', t: 0,
+    freeze: 0, shake: 0, text: null, arena: opts.arena || 0, onEnd: opts.onEnd };
+  inputs = [freshInput(), freshInput()];
+  if (opts.cpu !== undefined) G.f[1].ai = { level: opts.cpu, wait: 30, plan: 'near' };
+}
+function newRound() {
+  G.f.forEach(f => Object.assign(f, makeFighter(f.kind, f.side, f.boss), { wins: f.wins, ai: f.ai, meter: Math.max(50, f.meter) }));
+  G.shots = []; G.phase = 'intro'; G.t = 0;
+  inputs.forEach(i => i.buffer = {});
+}
+function setState(f, s) { f.state = s; f.t = 0; f.hitDone = false; }
+const isFree = f => f.state === 'idle' || f.state === 'walk' || f.state === 'block' || f.state === 'jump';
+
+function splat(x, y, colors, n) {
+  for (let i = 0; i < n; i++) G.bits.push({ x, y, vx: Math.random() * 12 - 6, vy: -Math.random() * 9, r: 3 + Math.random() * 6,
+    c: colors[i % colors.length], life: 35 + Math.random() * 20 });
+}
+function hurt(foe, by, dmg, o = {}) {
+  // o.from is where a thrown food came from
+  if (foe.safe > 0 || foe.state === 'ko') return false;
+  const dir = o.from || Math.sign(foe.x - by.x) || by.face;
+  if (foe.state === 'block' && foe.face === -dir) {
+    foe.hp = Math.max(1, foe.hp - dmg * 0.12);        // a block can never knock you out
+    foe.vx = dir * 5; foe.meter = Math.min(100, foe.meter + 3); G.freeze = 3;
+    beep(220, 160, 0.08, 'triangle', 0.15);
+    return true;
+  }
+  const inCombo = foe.state === 'hit' || foe.state === 'slip';
+  by.combo = inCombo ? by.combo + 1 : 1; by.comboShow = 60;
+  foe.hp = Math.max(0, foe.hp - dmg * FOODS[by.kind].power * Math.max(0.5, 1 - (by.combo - 1) * 0.12));
+  by.meter = Math.min(100, by.meter + (o.special ? 2 : 9)); foe.meter = Math.min(100, foe.meter + 6);
+  splat(foe.x, GROUND + foe.y - 100, FOODS[foe.kind].crumbs, 5 + dmg);
+  G.freeze = dmg > 9 ? 7 : 4; G.shake = calm ? 0 : Math.min(12, dmg);
+  beep(dmg > 9 ? 170 : 260, 50, 0.16, 'square', 0.12);
+  setState(foe, o.slip ? 'slip' : 'hit');
+  foe.stun = o.slip ? 55 : (o.stun || 18); foe.vx = dir * (o.push || 4);
+  if (o.launch) foe.vy = -9;
+  if (by.combo >= 5) { foe.vy = -10; foe.vx = dir * 12; foe.stun = 40; foe.safe = 75; }  // no endless combos
+  if (foe.hp <= 0) { setState(foe, 'ko'); foe.vy = -10; foe.vx = dir * 7; beep(400, 40, 0.7, 'sawtooth', 0.12); }
+  return true;
+}
+function reach(f, foe, range) {
+  const d = (foe.x - f.x) * f.face;
+  return d > -25 && d < range * f.size && Math.abs(foe.y - f.y) < 115;
+}
+function shoot(f, o) { G.shots.push({ x: f.x + f.face * 55, y: GROUND + f.y - 95, vx: 0, vy: 0, g: 0, spin: 0, life: 150, by: f, ...o }); }
+
+function doSpecial(f, foe) {
+  const t = f.t, big = { special: true };
+  if (f.kind === 'pizza' && (t === 12 || t === 20 || t === 28)) { shoot(f, { kind: 'pepperoni', vx: f.face * 10, dmg: 7 }); beep(600, 300, 0.1); }
+  if (f.kind === 'hotdog' && t === 14) { shoot(f, { kind: 'mustard', vx: f.face * 9, dmg: 11, slip: true }); beep(200, 700, 0.2, 'sawtooth'); }
+  if (f.kind === 'taco') {
+    if (t === 4) { f.vy = -15; f.vx = f.face * 7; }
+    if (t > 8 && f.y === 0 && !f.hitDone) {
+      f.hitDone = true; f.t = 46; f.vx = 0; G.shake = calm ? 0 : 14; beep(120, 30, 0.35, 'sawtooth', 0.15);
+      splat(f.x, GROUND, FOODS.taco.crumbs, 24);
+      if (Math.abs(foe.x - f.x) < 185 && foe.y > -60) hurt(foe, f, 20, { ...big, launch: true, push: 9, stun: 34 });
+    }
+  }
+  if (f.kind === 'donut' && t > 9 && t < 44) {
+    f.vx = f.face * 12;
+    if (!f.hitDone && reach(f, foe, 85) && hurt(foe, f, 19, { ...big, launch: true, push: 10, stun: 34 })) f.hitDone = true;
+  }
+  if (f.kind === 'sushi') {
+    if (t > 7 && t < 17 && (foe.x - f.x) * f.face > 95) f.vx = f.face * 19;
+    if ([18, 24, 30, 36].includes(t) && reach(f, foe, 145)) hurt(foe, f, 6, { ...big, push: t === 36 ? 10 : 1, stun: 20 });
+  }
+  if (f.kind === 'broccoli' && t >= 14 && t < 39 && t % 5 === 0)
+    shoot(f, { kind: 'floret', x: foe.x + (Math.random() * 200 - 100), y: -30, vy: 4, g: 0.35, dmg: 8 });
+}
+
+function control(f, foe, inp) {
+  const want = a => { if (inp.buffer[a] > 0) { inp.buffer[a] = 0; return true; } return false; };
+  const chain = f.state === 'punch' && f.hitDone && f.t > 9;     // a punch that lands can flow into another move
+  if (isFree(f) || chain) {
+    const air = f.y < 0;
+    if (!air) f.face = foe.x >= f.x ? 1 : -1;
+    if (f.meter >= SPECIAL_COST && !air && want('special')) {
+      f.meter -= SPECIAL_COST; setState(f, 'special'); f.vx = 0; f.shout = 60; beep(300, 900, 0.25, 'triangle', 0.15); return;
+    }
+    if (want('kick')) { setState(f, 'kick'); beep(160, 90, 0.08, 'triangle'); return; }
+    if (want('punch')) { setState(f, 'punch'); beep(240, 140, 0.06, 'triangle'); return; }
+  }
+  if (!isFree(f) || f.y < 0) return;
+  if (want('up')) { f.vy = -15.5; setState(f, 'jump'); f.vx = (isHeld(inp, 'right') - isHeld(inp, 'left')) * FOODS[f.kind].speed * 1.35; return; }
+  if (isHeld(inp, 'block')) { if (f.state !== 'block') setState(f, 'block'); f.vx *= 0.7; return; }
+  const dir = isHeld(inp, 'right') - isHeld(inp, 'left');
+  if (dir) { if (f.state !== 'walk') setState(f, 'walk'); f.vx = dir * FOODS[f.kind].speed; }
+  else { if (f.state !== 'idle') setState(f, 'idle'); f.vx *= 0.6; }
+}
+
+function updateFighter(f, foe, inp) {
+  f.t++; f.safe--; f.shout--; f.comboShow--;
+  for (const k in inp.buffer) inp.buffer[k]--;
+  if (G.phase === 'fight') control(f, foe, inp);
+  if (f.state === 'hit' || f.state === 'slip') { f.vx *= 0.9; if (--f.stun <= 0 && f.y === 0) setState(f, 'idle'); }
+  else if (MOVES[f.state]) {
+    const m = MOVES[f.state];
+    if (f.y === 0) f.vx *= 0.8;
+    if (!f.hitDone && f.t >= m.start && f.t <= m.end && reach(f, foe, m.range))
+      f.hitDone = hurt(foe, f, m.dmg, m);
+    if (f.t >= m.total) setState(f, f.y < 0 ? 'jump' : 'idle');
+  } else if (f.state === 'special') {
+    if (f.kind !== 'taco' || f.y === 0) f.vx *= 0.8;
+    doSpecial(f, foe);
+    if (f.state === 'special' && f.t >= SPECIAL_LENGTH[f.kind]) setState(f, 'idle');
+  } else if (f.state === 'ko' || f.state === 'win') f.vx *= 0.93;
+  f.vy += 0.75; f.y += f.vy; f.x += f.vx;
+  if (f.y >= 0) { f.y = 0; f.vy = 0; if (f.state === 'jump' && f.t > 2) setState(f, 'idle'); }
+  f.x = Math.max(60, Math.min(W - 60, f.x));
+  f.showHp += (f.hp - f.showHp) * 0.06;
+}
+
+// ===== COMPUTER PLAYER =====
+function think(f, foe, inp) {
+  const a = f.ai, d = Math.abs(foe.x - f.x), toward = foe.x > f.x ? 'right' : 'left', away = toward === 'left' ? 'right' : 'left';
+  const tap = k => { inp.buffer[k] = 6; };
+  const danger = (['punch', 'kick', 'special'].includes(foe.state) && d < 190) || G.shots.some(s => s.by !== f && Math.abs(s.x - f.x) < 170);
+  if (danger && a.plan !== 'block' && Math.random() < 0.012 + a.level * 0.022) { a.plan = 'block'; a.wait = 24; }
+  if (--a.wait <= 0) {
+    const r = Math.random();
+    a.wait = 32 - a.level * 5 + Math.random() * 16;
+    if (d > 135) {
+      a.plan = r < 0.72 + a.level * 0.05 ? 'near' : r < 0.9 ? 'rest' : 'away';
+      if (r < 0.12) tap('up');
+      if (f.meter >= SPECIAL_COST && Math.random() < 0.1 + a.level * 0.07 && (f.kind !== 'taco' || d < 330)) tap('special');
+    } else {
+      a.plan = r < 0.6 ? 'rest' : r < 0.78 ? 'away' : r < 0.9 ? 'block' : 'near';
+      if (r < 0.4 + a.level * 0.08) { tap(Math.random() < 0.6 ? 'punch' : 'kick'); a.wait = 20 - a.level * 2; }
+      else if (f.meter >= SPECIAL_COST && r > 0.93 - a.level * 0.03) tap('special');
+    }
+  }
+  if (f.state === 'punch' && f.hitDone && f.t === 9 && Math.random() < 0.15 + a.level * 0.15) tap(Math.random() < 0.5 ? 'kick' : 'punch');
+  inp.held.clear();
+  if (a.plan === 'near' && d > 100) inp.held.add(toward + 0);
+  if (a.plan === 'away') inp.held.add(away + 0);
+  if (a.plan === 'block') inp.held.add('block0');
+}
+
+// ===== ONE TICK OF THE GAME (60 every second) =====
+function tick() {
+  if (G.freeze > 0) { G.freeze--; return; }
+  G.t++; G.shake *= 0.85;
+  const [a, b] = G.f;
+  if (G.phase === 'intro') {
+    G.text = G.t < 60 ? 'ROUND ' + G.round : 'FOOD FIGHT!';
+    if (G.t === 60) beep(500, 1000, 0.35, 'square', 0.1);
+    if (G.t > 100) { G.phase = 'fight'; G.text = null; }
+  }
+  if (G.phase === 'fight') G.f.forEach((f, i) => { if (f.ai) think(f, G.f[1 - i], inputs[i]); });
+  // Take turns going first so neither side has an advantage
+  const order = G.t % 2 ? [0, 1] : [1, 0];
+  for (const i of order) updateFighter(G.f[i], G.f[1 - i], inputs[i]);
+  const gap = 82 - Math.abs(a.x - b.x);
+  if (gap > 0 && Math.abs(a.y - b.y) < 95 && a.state !== 'ko' && b.state !== 'ko') {
+    const s = a.x <= b.x ? 1 : -1;
+    a.x = Math.max(60, Math.min(W - 60, a.x - s * gap / 2)); b.x = Math.max(60, Math.min(W - 60, b.x + s * gap / 2));
+  }
+  for (const s of G.shots) {
+    s.vy += s.g; s.x += s.vx; s.y += s.vy; s.spin += 0.3; s.life--;
+    const foe = G.f[1 - s.by.side], top = GROUND + foe.y - 165 * foe.size;
+    if (G.phase === 'fight' && Math.abs(s.x - foe.x) < 48 && s.y > top && s.y < GROUND + foe.y + 8 && foe.safe <= 0) {
+      hurt(foe, s.by, s.dmg, { from: Math.sign(s.vx || foe.x - s.by.x) || 1, special: true, slip: s.slip, stun: 18 });
+      s.life = 0;
+    }
+    if (s.y > GROUND) { splat(s.x, GROUND, ['#3f9b45'], 5); s.life = 0; }
+    if (s.x < -50 || s.x > W + 50) s.life = 0;
+  }
+  G.shots = G.shots.filter(s => s.life > 0);
+  for (const p of G.bits) { p.vy += 0.5; p.x += p.vx; p.y += p.vy; p.life--; if (p.y > GROUND + 15) { p.y = GROUND + 15; p.vx = p.vy = 0; } }
+  G.bits = G.bits.filter(p => p.life > 0);
+
+  if (G.phase === 'fight' && (a.state === 'ko' || b.state === 'ko')) {
+    G.phase = 'over'; G.t = 0;
+    const both = a.state === 'ko' && b.state === 'ko', w = a.state === 'ko' ? b : a;
+    if (!both) w.wins++;
+    G.text = both ? 'DOUBLE K.O.!' : 'K.O.!';
+    G.winner = both ? null : w;
+  }
+  if (G.phase === 'over') {
+    if (G.t === 45 && G.winner) { setState(G.winner, 'win'); G.text = FOODS[G.winner.kind].name.toUpperCase() + ' WINS!'; }
+    if (G.t > 150) {
+      const w = G.winner; G.text = null;
+      if (w && w.wins === 2) { G.phase = 'done'; G.onEnd && G.onEnd(w.side); }
+      else { if (w) G.round++; newRound(); }
+    }
+  }
+}
+
+// ===== DRAWING =====
+function shape(c, fill, path, line = 5) {
+  c.beginPath(); path(); c.fillStyle = fill; c.fill();
+  if (line) { c.lineWidth = line; c.strokeStyle = INK; c.lineJoin = 'round'; c.stroke(); }
+}
+const dot = (c, x, y, r, col, line = 0) => shape(c, col, () => c.arc(x, y, r, 0, 7), line);
+function face(c, x, y, f) {
+  const out = f.state === 'ko' || f.state === 'slip';
+  c.strokeStyle = INK; c.lineWidth = 4; c.lineCap = 'round';
+  for (const s of [-1, 1]) {
+    const ex = x + s * 14;
+    if (out) { c.beginPath(); c.moveTo(ex - 6, y - 6); c.lineTo(ex + 6, y + 6); c.moveTo(ex + 6, y - 6); c.lineTo(ex - 6, y + 6); c.stroke(); continue; }
+    dot(c, ex, y, 9, '#fff', 3); dot(c, ex + 3, y + 1, 4, INK);
+    c.lineWidth = 5; c.beginPath(); c.moveTo(ex - 10, y - (s < 0 ? 16 : 9)); c.lineTo(ex + 10, y - (s < 0 ? 9 : 16)); c.stroke();
+  }
+  c.lineWidth = 4; c.beginPath();
+  if (f.state === 'win') { c.arc(x, y + 16, 11, 0, Math.PI); c.closePath(); c.fillStyle = '#7d1f2b'; c.fill(); }
+  else if (f.state === 'hit' || out) c.arc(x, y + 22, 6, 0, 7);
+  else { c.moveTo(x - 9, y + 21); c.lineTo(x + 10, y + 18); }
+  c.stroke();
+}
+const BODY = {
+  pizza(c, f) {
+    shape(c, '#ffd257', () => { c.moveTo(-52, -40); c.quadraticCurveTo(0, -62, 52, -40); c.lineTo(3, 64); c.closePath(); });
+    dot(c, -30, -22, 9, '#c0392b', 3); dot(c, 34, -20, 8, '#c0392b', 3); dot(c, 3, 35, 9, '#c0392b', 3);
+    shape(c, '#c9803a', () => { c.moveTo(-58, -38); c.quadraticCurveTo(0, -78, 58, -38); c.quadraticCurveTo(62, -24, 50, -26); c.quadraticCurveTo(0, -52, -50, -26); c.quadraticCurveTo(-62, -24, -58, -38); });
+    face(c, 3, -14, f);
+  },
+  taco(c, f) {
+    shape(c, '#6cbf4b', () => { c.moveTo(-54, 10); for (let i = 0; i < 6; i++) { const a = Math.PI + i * Math.PI / 5.6; c.arc(Math.cos(a) * 46, Math.sin(a) * 46 + 4, 15, a - 1.4, a + 1.4); } c.lineTo(54, 10); });
+    dot(c, -22, -42, 9, '#e2412e', 3); dot(c, 20, -44, 9, '#e2412e', 3);
+    shape(c, '#f2b84b', () => { c.arc(0, 38, 60, Math.PI, 0); c.quadraticCurveTo(0, 56, -60, 38); });
+    dot(c, -40, 22, 3, '#c98a26'); dot(c, 42, 20, 3, '#c98a26'); dot(c, 30, 32, 3, '#c98a26');
+    face(c, 4, 8, f);
+  },
+  hotdog(c, f) {
+    shape(c, '#e2a65c', () => c.roundRect(-40, -52, 80, 114, 36));
+    shape(c, '#b9472f', () => c.roundRect(-23, -70, 46, 146, 23));
+    c.strokeStyle = '#ffdc2e'; c.lineWidth = 8; c.lineJoin = 'round'; c.beginPath(); c.moveTo(-9, 28);
+    for (let i = 1; i < 6; i++) c.lineTo(i % 2 ? 10 : -9, 28 + i * 7); c.stroke();
+    face(c, 3, -28, f);
+  },
+  donut(c, f) {
+    dot(c, 0, 0, 60, '#d99a55', 5); dot(c, 0, -2, 50, '#ff8fc0', 3);
+    ['#fff', '#ffe45c', '#4db5ff', '#6cbf4b'].forEach((col, i) => { for (let j = 0; j < 3; j++) {
+      const a = i * 0.52 + j * 2.1 + 0.3; c.save(); c.translate(Math.cos(a) * 41, Math.sin(a) * 41 - 2); c.rotate(a * 3); c.fillStyle = col; c.fillRect(-6, -2, 12, 5); c.restore(); } });
+    dot(c, 0, 14, 14, '#2b1420', 4);
+    const s = f.state; face(c, 2, -17, s === 'win' ? { state: 'idle' } : f);
+  },
+  sushi(c, f) {
+    shape(c, '#fff', () => c.roundRect(-46, -36, 92, 98, 24));
+    shape(c, '#234033', () => c.rect(-47, 24, 94, 26));
+    shape(c, '#ff8a5c', () => c.roundRect(-54, -62, 108, 36, 18));
+    c.strokeStyle = '#ffd0b8'; c.lineWidth = 5; for (const x of [-28, 0, 28]) { c.beginPath(); c.moveTo(x - 5, -56); c.lineTo(x + 5, -34); c.stroke(); }
+    c.fillStyle = '#c92c3d'; c.fillRect(-46, -26, 92, 10); c.beginPath(); c.moveTo(-44, -22); c.lineTo(-72, -34); c.lineTo(-68, -12); c.fill();
+    face(c, 4, -1, f);
+  },
+  broccoli(c, f) {
+    shape(c, '#a8d672', () => { c.moveTo(-26, -20); c.lineTo(26, -20); c.lineTo(34, 64); c.lineTo(-34, 64); c.closePath(); });
+    const puffs = [[-42, -26, 22], [42, -26, 22], [-26, -52, 25], [26, -52, 25], [0, -66, 25], [0, -34, 28]];
+    for (const [x, y, r] of puffs) dot(c, x, y, r, '#3f9b45', 5);
+    for (const [x, y, r] of puffs) dot(c, x, y, r - 2, '#3f9b45');
+    for (const [x, y] of [[-30, -56], [8, -70], [36, -34], [-8, -40]]) dot(c, x, y, 5, '#66bf5f');
+    face(c, 3, 10, f);
+  }
+};
+function limb(c, x1, y1, x2, y2, bend, w = 11) {
+  c.lineCap = 'round'; c.strokeStyle = INK; c.lineWidth = w;
+  c.beginPath(); c.moveTo(x1, y1); c.quadraticCurveTo((x1 + x2) / 2, (y1 + y2) / 2 + bend, x2, y2); c.stroke();
+}
+// Draws a fighter standing at 0,0 and facing right
+function drawFighter(c, f, time) {
+  const s = f.state, t = f.t, bob = s === 'idle' || s === 'block' ? Math.sin(time * 0.12) * 3 : 0;
+  const color = f.side ? '#4db5ff' : '#ff5a4e';
+  let lean = 0, fist = [60, -80], back = [-52, -76], foot = [22, 0], heel = [-24, 0], roll = 0, lift = 0;
+  if (s === 'walk') { const k = Math.sin(t * 0.3) * 20; foot = [k + 6, -Math.max(0, Math.cos(t * 0.3)) * 10]; heel = [-k - 6, -Math.max(0, -Math.cos(t * 0.3)) * 10]; }
+  if (s === 'jump') { foot = [24, -26]; heel = [-20, -14]; fist = [44, -128]; }
+  if (s === 'block') { fist = [52, -124]; back = [52, -92]; lean = -0.08; }
+  if (s === 'punch') { const on = t >= 4 && t <= 11; fist = on ? [104, -112] : [30, -104]; lean = on ? 0.16 : -0.08; }
+  if (s === 'kick') { const on = t >= 8 && t <= 17; foot = on ? [118, -84] : [26, -34]; lean = on ? -0.3 : -0.1; fist = [18, -120]; }
+  if (s === 'hit') { lean = -0.35; fist = [34, -140]; back = [-44, -120]; }
+  if (s === 'win') { const j = Math.abs(Math.sin(t * 0.13)); lift = j * 26; fist = [48, -172]; back = [-48, -172]; }
+  if (s === 'ko' || s === 'slip') { lean = -Math.min(1.5, t * 0.12); fist = [50, -130]; back = [-50, -120]; }
+  if (s === 'special') {
+    if (f.kind === 'donut' && t > 8 && t < 45) roll = t * 0.45;
+    else if (f.kind === 'taco') { if (f.y < 0) { lean = 0.3; fist = [50, -160]; back = [-50, -160]; } else fist = [60, -60]; }
+    else if (f.kind === 'broccoli') { fist = [44, -190]; back = [-44, -190]; }
+    else fist = t % 8 < 4 ? [98, -108] : [40, -112];
+  }
+  c.save(); c.translate(0, -lift); c.rotate(lean);
+  if (roll) { c.translate(0, -60); c.rotate(roll); BODY.donut(c, f); c.restore(); return; }
+  if (s === 'ko' || s === 'slip') c.translate(lean * 32, 0);
+  limb(c, -34, -98 + bob, back[0], back[1] + bob, 16); dot(c, back[0], back[1] + bob, 15, color, 4);
+  for (const [hx, p] of [[-14, heel], [14, foot]]) { limb(c, hx, -48, p[0], p[1] - 7, 0); shape(c, color, () => c.ellipse(p[0] + 7, p[1] - 7, 18, 10, 0, 0, 7), 4); }
+  c.save(); c.translate(0, -102 + bob); BODY[f.kind](c, f); c.restore();
+  limb(c, 34, -98 + bob, fist[0], fist[1] + bob, 14);
+  if (s === 'special' && f.kind === 'sushi') { c.strokeStyle = '#e0b070'; c.lineWidth = 6; for (const d of [-7, 7]) { c.beginPath(); c.moveTo(fist[0] - 12, fist[1] + d); c.lineTo(fist[0] + 62, fist[1] + d * 0.4); c.stroke(); } }
+  dot(c, fist[0], fist[1] + bob, 17, color, 4);
+  if (s === 'block') { c.strokeStyle = '#9fe0ffcc'; c.lineWidth = 8; c.beginPath(); c.arc(8, -96, 82, -1, 1); c.stroke(); }
+  c.restore();
+}
+function words(text, x, y, size, color, align = 'center') {
+  ctx.font = `900 ${size}px "Arial Black", Arial, sans-serif`; ctx.textAlign = align; ctx.lineJoin = 'round';
+  ctx.lineWidth = Math.max(4, size / 6); ctx.strokeStyle = INK; ctx.strokeText(text, x, y); ctx.fillStyle = color; ctx.fillText(text, x, y);
+}
+const ARENAS = [   // wall, stripe, floor, floor line, table
+  ['#f6dfae', '#e08a5b', '#a9633f', '#8c4e30', '#4a90a4'],   // cafeteria
+  ['#c9e4e7', '#5fa8b0', '#7b8a94', '#64727b', '#d9584a'],   // kitchen
+  ['#3b4d7a', '#5570a8', '#a9c6e8', '#8fb0d8', '#e8f3ff']    // inside the fridge
+];
+function drawArena() {
+  const [wall, stripe, floor, line, table] = ARENAS[G.arena];
+  ctx.fillStyle = wall; ctx.fillRect(-20, -20, 1000, 420); ctx.fillStyle = stripe; ctx.fillRect(-20, 262, 1000, 26);
+  ctx.fillStyle = floor; ctx.fillRect(-20, 390, 1000, 190); ctx.strokeStyle = line; ctx.lineWidth = 4;
+  for (let i = -6; i <= 6; i++) { ctx.beginPath(); ctx.moveTo(480 + i * 90, 390); ctx.lineTo(480 + i * 170, 560); ctx.stroke(); }
+  ctx.beginPath(); ctx.moveTo(-20, 440); ctx.lineTo(980, 440); ctx.stroke();
+  if (G.arena === 2) {   // fridge shelves with jars and a milk carton
+    ctx.fillStyle = '#ffffff55'; ctx.fillRect(-20, 232, 1000, 10);
+    ['#d9584a', '#ffdc2e', '#6cbf4b', '#ff8a5c', '#c38be0'].forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(90 + i * 185, 168, 56, 64); ctx.fillStyle = '#ffffffaa'; ctx.fillRect(86 + i * 185, 156, 64, 14); });
+  } else {
+    for (const x of [130, 610]) { ctx.fillStyle = '#fff'; ctx.fillRect(x, 128, 220, 112); ctx.fillStyle = G.arena ? '#f2d9a0' : '#9ad8f2'; ctx.fillRect(x + 9, 137, 97, 94); ctx.fillRect(x + 114, 137, 97, 94); }
+  }
+  for (const x of [60, 390, 720]) { ctx.fillStyle = INK; ctx.fillRect(x + 22, 350, 9, 50); ctx.fillRect(x + 148, 350, 9, 50); ctx.fillStyle = table; ctx.fillRect(x, 338, 180, 16); }
+}
+function bar(f) {
+  const r = f.side === 1, w = 370, x = r ? W - 30 - w : 30, frac = v => Math.max(0, w * v / f.maxHp);
+  const fill = (v, col, y, h) => { ctx.fillStyle = col; ctx.fillRect(r ? x : x + w - v, y, v, h); };
+  ctx.fillStyle = INK; ctx.fillRect(x - 5, 23, w + 10, 34); fill(w, '#6b4a4a', 28, 24); fill(frac(f.showHp), '#ff5a4e', 28, 24);
+  fill(frac(f.hp), f.hp / f.maxHp < 0.3 ? '#ffb02e' : '#5fd35a', 28, 24);
+  ctx.fillStyle = INK; ctx.fillRect(r ? x + w - 215 : x - 5, 82, 220, 18);
+  ctx.fillStyle = f.meter >= SPECIAL_COST ? '#ffe45c' : '#a08a4a'; const m = f.meter * 2.1; ctx.fillRect(r ? x + w - m : x, 86, m, 10);
+  ctx.fillStyle = INK; ctx.fillRect(r ? x + w - 106.5 : x + 103.5, 84, 3, 14);
+  const who = f.ai ? 'CPU' : 'P' + (f.side + 1);
+  words(`${who} ${FOODS[f.kind].name}`, r ? W - 30 : 30, 77, 18, '#fff', r ? 'right' : 'left');
+  for (let i = 0; i < 2; i++) dot(ctx, r ? x + 14 + i * 28 : x + w - 14 - i * 28, 74, 9, i < f.wins ? '#ffe45c' : '#6b4a4a', 4);
+}
+let clock = 0;
+function draw() {
+  clock++;
+  ctx.save();
+  if (G.shake > 0.5) ctx.translate((Math.random() - 0.5) * G.shake, (Math.random() - 0.5) * G.shake);
+  drawArena();
+  for (const f of G.f) { ctx.fillStyle = '#0004'; ctx.beginPath(); ctx.ellipse(f.x, GROUND + 4, Math.max(20, 58 + f.y / 5), 11, 0, 0, 7); ctx.fill(); }
+  const front = ['punch', 'kick', 'special'].includes(G.f[0].state) ? 0 : 1;
+  for (const f of [G.f[1 - front], G.f[front]]) {
+    ctx.save(); ctx.translate(f.x, GROUND + f.y); ctx.scale(f.face * f.size, f.size);
+    if (f.safe > 0 && f.safe % 8 < 4) ctx.globalAlpha = 0.5;
+    drawFighter(ctx, f, clock); ctx.restore();
+    if (f.shout > 0) words(FOODS[f.kind].special + '!', Math.max(150, Math.min(W - 150, f.x)), GROUND + f.y - 200 * f.size, 24, '#ffe45c');
+    if (f.comboShow > 0 && f.combo > 1) words(f.combo + ' hits!', f.side ? W - 40 : 40, 150, 32, '#ffe45c', f.side ? 'right' : 'left');
+  }
+  for (const s of G.shots) {
+    ctx.save(); ctx.translate(s.x, s.y);
+    if (s.kind === 'pepperoni') { ctx.rotate(s.spin); dot(ctx, 0, 0, 18, '#c0392b', 4); dot(ctx, -6, -5, 3, '#e8776a'); dot(ctx, 6, 4, 3, '#e8776a'); }
+    if (s.kind === 'mustard') { ctx.scale(Math.sign(s.vx), 1); shape(ctx, '#ffdc2e', () => { ctx.arc(0, 0, 17, -1.6, 1.6); ctx.quadraticCurveTo(-30, 10, -52, 0); ctx.quadraticCurveTo(-30, -10, 0, -17); }, 4); }
+    if (s.kind === 'floret') { shape(ctx, '#a8d672', () => ctx.rect(-6, 0, 12, 20), 4); dot(ctx, -10, -4, 12, '#3f9b45', 4); dot(ctx, 10, -4, 12, '#3f9b45', 4); dot(ctx, 0, -11, 13, '#3f9b45', 4); }
+    ctx.restore();
+  }
+  for (const p of G.bits) dot(ctx, p.x, p.y, p.r, p.c);
+  ctx.restore();
+  G.f.forEach(bar);
+  if (G.text) words(G.text, W / 2, 250, 76, '#ffe45c');
+}
+
+// ===== SCREENS =====
+function show(id) {
+  for (const s of ['title', 'select', 'message']) $(s).hidden = s !== id;
+  $('touch').hidden = !(id === null && mode === 'solo' && matchMedia('(any-pointer: coarse)').matches);
+  if (id) { const b = $(id).querySelector('button:not(:disabled)'); if (b) b.focus({ preventScroll: true }); }
+  else if (document.activeElement) document.activeElement.blur();
+}
+let onGo, onQuit;
+function message(title, text, go, fn) {
+  $('msgTitle').textContent = title; $('msgText').textContent = text; $('msgGo').textContent = go; onGo = fn;
+  show('message');
+}
+$('msgGo').onclick = () => onGo();
+$('msgQuit').onclick = $('selBack').onclick = () => { playing = paused = false; show('title'); };
+function pause() { paused = true; inputs.forEach(i => { i.held.clear(); i.buffer = {}; }); message('Paused', 'Take a snack break.', 'Keep fighting', resume); }
+function resume() { paused = false; show(null); }
+
+let beaten = false;
+try { beaten = localStorage.getItem('food-fight-beaten') === 'yes'; } catch {}
+
+function choose(m) {
+  mode = m; picks = [];
+  try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch {}
+  askPick();
+}
+function askPick() {
+  $('pickText').textContent = mode === 'solo' ? 'Pick your fighter!' : 'Player ' + (picks.length + 1) + ', pick your fighter!';
+  $('cards').replaceChildren();
+  for (const kind in FOODS) {
+    const locked = mode === 'solo' && kind === 'broccoli' && !beaten;
+    const b = document.createElement('button'), c = document.createElement('canvas'), s = document.createElement('small');
+    c.width = 200; c.height = 210; const x = c.getContext('2d'); x.translate(92, 200); x.scale(0.95, 0.95);
+    drawFighter(x, { kind, side: picks.length, state: 'idle', t: 0, y: 0 }, 0);
+    s.textContent = locked ? 'Beat the boss to unlock' : FOODS[kind].special;
+    b.append(c, FOODS[kind].name, s); b.disabled = locked; b.onclick = () => picked(kind);
+    $('cards').append(b);
+  }
+  show('select');
+}
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function picked(kind) {
+  picks.push(kind);
+  if (mode === 'duo') return picks.length < 2 ? askPick() : startDuo();
+  ladder = shuffle(Object.keys(FOODS).filter(k => k !== kind && k !== 'broccoli')).slice(0, 4).concat('broccoli');
+  step1 = 0; nextRival();
+}
+function go() { playing = true; paused = false; show(null); }
+function startDuo() {
+  newFight(picks[0], picks[1], { arena: Math.floor(Math.random() * 3), onEnd: side => {
+    playing = false; message('Player ' + (side + 1) + ' wins!', FOODS[picks[side]].name + ' is the tastiest fighter.', 'Rematch', startDuo);
+  } });
+  go();
+}
+function nextRival() {
+  const foe = ladder[step1], boss = step1 === ladder.length - 1;
+  message(boss ? 'FINAL BOSS: BROCCOLI' : 'Next up: ' + FOODS[foe].name,
+    boss ? 'Nobody wants to eat it. Now it wants revenge!' : 'Fight ' + (step1 + 1) + ' of ' + ladder.length + '. Watch out for the ' + FOODS[foe].special + '!', 'Fight!', () => {
+    newFight(picks[0], foe, { cpu: step1 * 0.4, boss, arena: boss ? 2 : step1 % 2, onEnd: side => {
+      playing = false;
+      if (side === 1) return message('You got eaten!', FOODS[foe].name + ' won this time. You can try this fight again.', 'Try again', nextRival);
+      if (++step1 < ladder.length) return nextRival();
+      const first = !beaten; beaten = true;
+      try { localStorage.setItem('food-fight-beaten', 'yes'); } catch {}
+      message('FOOD FIGHT CHAMPION!', FOODS[picks[0]].name + ' beat everyone!' + (first ? ' You unlocked Broccoli!' : ''), 'Play again', () => choose('solo'));
+    } });
+    go();
+  });
+}
+$('solo').onclick = () => choose('solo');
+$('duo').onclick = () => choose('duo');
+
+// ===== GO! =====
+newFight('pizza', 'taco'); G.phase = 'demo';
+let last = 0, extra = 0;
+function loop(now) {
+  extra = Math.min(100, extra + now - last); last = now;
+  while (extra >= 1000 / 60) { extra -= 1000 / 60; if (playing && !paused) tick(); }
+  draw(); requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

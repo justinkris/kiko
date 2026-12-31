@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900">
+  <rect width="1600" height="900" fill="#4aa8ea"/>
+  <circle cx="1320" cy="150" r="85" fill="#ffe066"/>
+  <path d="M0 430 260 190 480 400 720 170 960 400 1190 230 1600 440V500H0Z" fill="#7fb7a3"/>
+  <rect y="420" width="1600" height="480" fill="#5cb85c"/>
+  <path d="M735 420H865L1650 900H-50Z" fill="#fff"/>
+  <path d="M745 420H855L1540 900H60Z" fill="#5b5b67"/>
+  <path d="M796 420h8l3 60h-14zM790 510h20l6 90h-32z" fill="#fff"/>
+  <defs>
+    <g id="car">
+      <ellipse rx="215" ry="26" fill="#000" opacity=".3"/>
+      <rect x="-190" y="-95" width="80" height="100" rx="16" fill="#1a1a1a"/>
+      <rect x="110" y="-95" width="80" height="100" rx="16" fill="#1a1a1a"/>
+      <rect x="-128" y="-224" width="256" height="120" rx="40"/>
+      <rect x="-104" y="-204" width="208" height="68" rx="20" fill="#bfe6ff"/>
+      <rect x="-200" y="-144" width="400" height="108" rx="28"/>
+      <rect x="-180" y="-120" width="60" height="36" rx="12" fill="#9d0010"/>
+      <rect x="120" y="-120" width="60" height="36" rx="12" fill="#9d0010"/>
+      <rect x="-224" y="-188" width="448" height="20" rx="8" fill="#222"/>
+    </g>
+  </defs>
+  <use href="#car" fill="#2f7bff" transform="translate(640 555) scale(.5)"/>
+  <use href="#car" fill="#ff9f1c" transform="translate(1010 610) scale(.68)"/>
+  <use href="#car" fill="#e63946" transform="translate(620 730) scale(1.1)"/>
+  <text x="800" y="860" text-anchor="middle" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="170" fill="#ffd93d" stroke="#5a2d0c" stroke-width="36" stroke-linejoin="round" paint-order="stroke">Chicken Chase</text>
+</svg>

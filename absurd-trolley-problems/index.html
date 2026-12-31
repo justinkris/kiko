@@ -1,0 +1,867 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Absurd Trolley Problems</title>
+<style>
+  /* ===== LOOKS: colors, sizes, and where things go ===== */
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  [hidden] { display: none !important; }
+
+  body {
+    background: #14213d; color: #fff; height: 100vh; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Arial Black', Arial, sans-serif;
+    user-select: none; -webkit-user-select: none; touch-action: manipulation;
+  }
+
+  /* The game is always a 16:9 box that fits the window */
+  #game { position: relative; width: min(100vw, 177.78vh); aspect-ratio: 16 / 9; overflow: hidden; container-type: size; }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  #question {
+    position: absolute; top: 2cqh; left: 2cqw; right: 2cqw; height: 24cqh;
+    background: rgba(20,33,61,0.88); border-radius: 2.5cqh; padding: 1.5cqh 9cqw;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1cqh; text-align: center;
+  }
+  #count { font-size: 2.8cqh; color: #ffd93d; }
+  #words { font-size: 4.2cqh; line-height: 1.25; }
+
+  /* How the world voted */
+  #world {
+    position: absolute; top: 27.5cqh; left: 20cqw; right: 20cqw; text-align: center;
+    background: rgba(20,33,61,0.88); border-radius: 2cqh; padding: 0.8cqh 1.5cqw; font-size: 2.6cqh;
+  }
+  #bar { height: 2.2cqh; margin-top: 0.6cqh; border-radius: 1.1cqh; overflow: hidden; background: #1f6fd1; }
+  #bar div { height: 100%; background: #e8413a; }
+
+  #choices { position: absolute; bottom: 2cqh; left: 0; right: 0; display: flex; justify-content: center; gap: 3cqw; }
+  button {
+    font-family: inherit; font-size: 4.6cqh; color: #fff; background: #1f6fd1; cursor: pointer;
+    border: 0.7cqh solid #fff; border-radius: 2.5cqh; padding: 0.8cqh 3cqw;
+  }
+  button:hover { transform: scale(1.06); }
+  button:focus-visible { outline: 0.6cqh solid #ffd93d; outline-offset: 0.4cqh; }
+  #pull { background: #c1121f; }
+  #next, #play { background: #23863a; }
+  #sound { position: absolute; top: 3.5cqh; right: 3cqw; font-size: 4cqh; padding: 0.6cqh 1cqw; }
+
+  #menu {
+    position: absolute; inset: 0; background: rgba(10,15,40,0.8); padding: 0 5cqw;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4cqh; text-align: center;
+  }
+  h1 { font-size: 11cqh; line-height: 1.1; color: #ffd93d; text-shadow: 0.7cqh 0.7cqh 0 #c1121f; }
+  #message { font-size: 4.2cqh; line-height: 1.3; }
+  #bonked { font-size: 5cqh; line-height: 1.3; }
+  #play { font-size: 6cqh; }
+  #help { font-size: 2.8cqh; }
+</style>
+</head>
+<body>
+  <div id="game">
+    <canvas id="canvas" width="1280" height="720"></canvas>
+    <div id="question" hidden>
+      <p id="count"></p>
+      <p id="words" role="status"></p>
+    </div>
+    <div id="world" hidden>
+      <p id="world-words" role="status"></p>
+      <div id="bar"><div id="bar-pull"></div></div>
+    </div>
+    <div id="choices" hidden>
+      <button id="pull">⬆ Pull the lever!</button>
+      <button id="stay">⬇ Do nothing</button>
+      <button id="next" hidden>Next ➜</button>
+    </div>
+    <div id="menu">
+      <h1 id="title">Absurd Trolley Problems</h1>
+      <p id="message">A trolley is coming! Pull the lever or do nothing. There are no right answers, only silly ones.</p>
+      <p id="bonked" hidden></p>
+      <button id="play">Play</button>
+      <p id="help">Tap a button, or press ⬆ to pull the lever and ⬇ to do nothing. Esc for the menu.</p>
+    </div>
+    <button id="sound" aria-label="Sound" aria-pressed="true">🔊</button>
+  </div>
+
+<script>
+  // ===== SETTINGS: change this number to change the game =====
+  const TROLLEY_SPEED = 620;  // how fast the trolley goes
+
+  // ===== WORLD VOTES: where the votes are kept (set up with world-votes.sql) =====
+  // Leave these empty to play without world votes. Only use the PUBLISHABLE key here, never a secret key.
+  const WORLD = {
+    url: '',   // looks like https://abcdefgh.supabase.co
+    key: ''    // looks like sb_publishable_...
+  };
+
+  // ===== THE TROLLEY PROBLEMS: one game plays them all, in a mixed-up order =====
+  // To add one, copy a problem and change it. Each problem has:
+  //   ask:  the question
+  //   stay: what is on the straight track (hit if you do nothing)
+  //   pull: what is on the other track (hit if you pull the lever)
+  // Each track is [picture, how many, name, kind, what happens, special move]
+  //   kind: animal, food, people, or thing
+  //   special move (you can leave it out):
+  //     "jump"  = they leap over the trolley
+  //     "ride"  = they hop on the roof and ride away
+  //     "squash" = they go flat like a pancake, then pop back up
+  // Keep it fair: say what is on BOTH tracks in the question, put different things on them,
+  // and make the trolley really go where you send it.
+  const PROBLEMS = [
+    { ask: "A turtle is on the track. Her super fast skateboard is on the other one.",
+      stay: ["🐢", 1, "Cool turtle", "animal", "She rides away on the roof. Fastest turtle in the world!", "ride"],
+      pull: ["🛹", 1, "Turtle's skateboard", "thing", "Snap! Now she has two tiny skateboards."] },
+    { ask: "Your homework is on the track. Your teacher's homework is on the other one.",
+      stay: ["📄", 1, "Your homework", "thing", "\"A trolley ate my homework.\" Nobody believes you."],
+      pull: ["📚", 5, "Teacher's homework", "thing", "Your teacher does a secret happy dance."] },
+    { ask: "A friendly ghost is on the track. Five scarves she knitted are on the other one.",
+      stay: ["👻", 1, "Friendly ghost", "people", "She floats up and over. She says it tickles.", "jump"],
+      pull: ["🧣", 5, "5 ghost scarves", "thing", "The trolley has five scarves now. It looks fancy."] },
+    { ask: "The last slice of pizza, or ten pineapples that want to be on it?",
+      stay: ["🍕", 1, "The last slice", "food", "A moment of silence for the last slice."],
+      pull: ["🍍", 10, "10 hopeful pineapples", "food", "Half the world cheers. The other half cries."] },
+    { ask: "A giant marshmallow is on the track. Your bed is on the other one.",
+      stay: ["☁️", 1, "Giant marshmallow", "food", "Splooosh! The trolley is sticky and smells amazing."],
+      pull: ["🛏️", 1, "Your bed", "thing", "Feathers everywhere! You sleep in the bathtub tonight."] },
+    { ask: "Five puppies are on the track. The biggest pile of tennis balls ever is on the other one.",
+      stay: ["🐶", 5, "5 wiggly puppies", "animal", "They hop on the roof and stick their tongues out. Wheee!", "ride"],
+      pull: ["🎾", 10, "So many tennis balls", "thing", "Boing boing boing! The puppies chase every single one."] },
+    { ask: "The trolley can hit all the ice cream in the world, or all the broccoli.",
+      stay: ["🍦", 5, "All the ice cream", "food", "It rains sprinkles. It is beautiful and very sad."],
+      pull: ["🥦", 5, "All the broccoli", "food", "Kids build a statue of you. Rabbits do not."] },
+    { ask: "Gary the snail is on the track. His racing trophy is on the other one.",
+      stay: ["🐌", 1, "Gary the snail", "animal", "Gary does a huge jump. He was saving that for years!", "jump"],
+      pull: ["🏆", 1, "Gary's trophy", "thing", "Clang! Now his trophy is a pancake."] },
+    { ask: "Five firefighters are on the track. Their shiny fire truck is on the other one.",
+      stay: ["🧑‍🚒", 5, "5 firefighters", "people", "They all hop on. This is their fire trolley now.", "ride"],
+      pull: ["🚒", 1, "Shiny fire truck", "thing", "WEE-OO WEE-OO crunch. They have to take the bus."] },
+    { ask: "A chef is on the track. The biggest taco in the world is on the other one.",
+      stay: ["🧑‍🍳", 1, "Hungry chef", "people", "The chef jumps over it and does not spill the soup.", "jump"],
+      pull: ["🌮", 1, "World's biggest taco", "food", "It is raining cheese! The whole town brings plates."] },
+    { ask: "A baby dinosaur is on the track. Her giant teddy bear is on the other one.",
+      stay: ["🦕", 1, "Baby dinosaur", "animal", "She rides on the roof. The trolley is very squeaky now.", "ride"],
+      pull: ["🧸", 1, "Dinosaur's teddy bear", "thing", "Fluff everywhere! She roars until you fix it."] },
+    { ask: "Your little brother is on the track. All your video games are on the other one.",
+      stay: ["👦", 1, "Your little brother", "people", "He rides away on the roof. He wants to go again!", "ride"],
+      pull: ["🎮", 5, "Your video games", "thing", "Game over. Your brother says you owe him a hug."] },
+    { ask: "A clown is on the track. The tiny car he drives to work is on the other one.",
+      stay: ["🤡", 1, "The clown", "people", "He leaps over it and honks his nose at you.", "jump"],
+      pull: ["🚗", 1, "Tiny clown car", "thing", "Honk! Crunch! He has to take a tiny bus now."] },
+    { ask: "All the Mondays are on the track. All the Saturdays are on the other one.",
+      stay: ["📅", 5, "All the Mondays", "thing", "Now the week starts on Tuesday. Tuesday is nervous."],
+      pull: ["🎉", 5, "All the Saturdays", "thing", "Oh no. What have you done?"] },
+    { ask: "A cow is on the track. The moon is on the other one. The cow wants to jump over it.",
+      stay: ["🐄", 1, "Jumpy cow", "animal", "The cow jumps over the trolley instead. Good practice!", "jump"],
+      pull: ["🌕", 1, "The moon", "thing", "Bonk! It really was made of cheese."] },
+    { ask: "Five bananas in pajamas are on the track. One very fancy cupcake is on the other one.",
+      stay: ["🍌", 5, "5 sleepy bananas", "food", "The trolley slips on the peels. Wheeee!"],
+      pull: ["🧁", 1, "1 fancy cupcake", "food", "Frosting on the windows! The trolley needs wipers."] },
+    { ask: "Five surfers are on the track, looking for the beach. The only beach umbrella is on the other one.",
+      stay: ["🏄", 5, "5 lost surfers", "people", "They surf away on the roof. Best wave ever, dude!", "ride"],
+      pull: ["⛱️", 1, "The only umbrella", "thing", "Fwip! It flies away. Everyone gets a sunburned nose."] },
+    { ask: "Your birthday cake is on the track. Your birthday presents are on the other one.",
+      stay: ["🎂", 1, "Birthday cake", "food", "Everyone gets a slice, right on the forehead."],
+      pull: ["🎁", 5, "Birthday presents", "thing", "At least they are already unwrapped."] },
+    { ask: "A cat is on the track. Five of her favorite boxes are on the other one.",
+      stay: ["🐈", 1, "The cat", "animal", "She sits on the roof like she owns it. She does now.", "ride"],
+      pull: ["📦", 5, "The cat's boxes", "thing", "Flat! The cat sits on them anyway."] },
+    { ask: "A mountain of spaghetti is on the track. Ten meatballs are on the other one.",
+      stay: ["🍝", 1, "Spaghetti mountain", "food", "Slurp! The wheels are all wrapped up in noodles."],
+      pull: ["🧆", 10, "10 meatballs", "food", "They roll out the door and down the street."] },
+    { ask: "A lost alien is on the track. His parked spaceship is on the other one.",
+      stay: ["👽", 1, "Lost alien", "people", "The alien floats up and gives you one star.", "jump"],
+      pull: ["🛸", 1, "Parked spaceship", "thing", "Crunch! The alien lives at your house now."] },
+    { ask: "The best goalie in the world is on the track. Five soccer balls are on the other one.",
+      stay: ["🧍", 1, "Best goalie ever", "people", "The goalie dives right over the trolley! What a jump!", "jump"],
+      pull: ["⚽", 5, "5 soccer balls", "thing", "GOOOOOAL! Five goals for the trolley!"] },
+    { ask: "Three little pigs, or their brick house?",
+      stay: ["🐷", 3, "3 little pigs", "animal", "The pigs jump over it. They have seen worse.", "jump"],
+      pull: ["🏠", 1, "Brick house", "thing", "The big bad wolf is taking notes."] },
+    { ask: "A skunk is on the track. His perfume collection is on the other one.",
+      stay: ["🦨", 1, "Nervous skunk", "animal", "He jumps clear. But the smell! Oh, the smell!", "jump"],
+      pull: ["🧴", 5, "Skunk perfume", "thing", "The whole town moves away."] },
+    { ask: "Your neighbor is on the track. Five plastic flamingos from the front yard are on the other one.",
+      stay: ["🧔", 1, "Your neighbor", "people", "Your neighbor rides away, still watering the lawn.", "ride"],
+      pull: ["🦩", 5, "5 plastic flamingos", "thing", "Pink pieces everywhere! The yard looks a bit empty."] },
+    { ask: "Ten rubber ducks, or one real duck who thinks he is their dad?",
+      stay: ["🐤", 10, "10 rubber ducks", "thing", "SQUEAK! Squeak squeak squeak! SQUEAK!"],
+      pull: ["🦆", 1, "Proud duck dad", "animal", "Dad hops over it. The rubber ducks do not clap.", "jump"] },
+    { ask: "A volcano is taking a nap. Some very loud drums are on the other track.",
+      stay: ["🌋", 1, "Sleepy volcano", "thing", "It wakes up. It is not a morning volcano."],
+      pull: ["🥁", 5, "Very loud drums", "thing", "Ba dum tss! The volcano stays asleep, somehow."] },
+    { ask: "The trolley can hit the letter E or the number 7.",
+      stay: ["🔤", 1, "Th lttr E", "thing", "Oh no! W hav no mor of that lttr!"],
+      pull: ["7️⃣", 1, "Number 7", "thing", "Now 6 is not scared anymore."] },
+    { ask: "A snowman wants a warm hug. A campfire on the other track wants to give him one.",
+      stay: ["⛄", 1, "Huggy snowman", "people", "Fwump! He is a pile of snow. He says it tickles."],
+      pull: ["🔥", 1, "Friendly campfire", "thing", "The snowman says you are his hero. Brrr!"] },
+    { ask: "Five potatoes are on the track. Five boxes of French fries are on the other one.",
+      stay: ["🥔", 5, "5 potatoes", "food", "Mashed! Somebody get the gravy."],
+      pull: ["🍟", 5, "5 boxes of fries", "food", "Fries for everyone! Seagulls are already here."] },
+    { ask: "A sleepy bear is on the track. His alarm clock is on the other one.",
+      stay: ["🐻", 1, "Sleepy bear", "animal", "He naps on the roof all the way home.", "ride"],
+      pull: ["⏰", 1, "Bear's alarm clock", "thing", "Smash! The bear sleeps until summer."] },
+    { ask: "A tent full of trampolines, or ten whoopee cushions?",
+      stay: ["🎪", 1, "Trampoline tent", "thing", "BOING! The tent can see your house from up there."],
+      pull: ["🎈", 10, "10 whoopee cushions", "thing", "Pffffffffffffffft. You are a genius."] },
+    { ask: "A unicorn is on the track. Five rainbows she made are on the other one.",
+      stay: ["🦄", 1, "Unicorn", "animal", "She jumps over and leaves glitter on the roof.", "jump"],
+      pull: ["🌈", 5, "5 rainbows", "thing", "Splash! Now the trolley is seven different colors."] },
+    { ask: "The Wi-Fi is on the track. All the toilet paper is on the other one.",
+      stay: ["📶", 1, "The Wi-Fi", "thing", "Grown-ups run outside. They see a tree. They scream."],
+      pull: ["🧻", 5, "All the toilet paper", "thing", "You will regret this in about one hour."] },
+    { ask: "A penguin is waiting for a bus. The bus is on the other track.",
+      stay: ["🐧", 1, "Patient penguin", "animal", "He hops right over it. That was not his bus.", "jump"],
+      pull: ["🚌", 1, "The penguin's bus", "thing", "The penguin sighs and starts to waddle."] },
+    { ask: "One spicy pepper, or one glass of milk?",
+      stay: ["🌶️", 1, "Spiciest pepper", "food", "The trolley's mouth is on fire! It needs that milk."],
+      pull: ["🥛", 1, "The only milk", "food", "Everybody is crying over it. They were told not to."] },
+    { ask: "Your grandma is on the track. Five balls of her yarn are on the other one.",
+      stay: ["👵", 1, "Your grandma", "people", "She rides on the roof and never drops a stitch.", "ride"],
+      pull: ["🧶", 5, "Grandma's yarn", "thing", "The trolley is wearing a sweater now."] },
+    { ask: "An octopus is wearing eight shoes. His eight socks are on the other track.",
+      stay: ["🐙", 1, "Fancy octopus", "animal", "He jumps! All eight shoes come untied.", "jump"],
+      pull: ["🧦", 8, "8 tiny socks", "thing", "Eight cold feet. One sad octopus."] },
+    { ask: "A tiny trolley is on the track. The tiny lever that steers it is on the other one.",
+      stay: ["🚋", 1, "Tiny trolley", "thing", "Tiny bonk! A tiny newspaper writes about it."],
+      pull: ["🕹️", 1, "Tiny lever", "thing", "A tiny person says, \"Now I can't decide anything!\""] },
+    { ask: "Five babies just fell asleep on the track. A very loud trumpet is on the other one.",
+      stay: ["👶", 5, "5 sleeping babies", "people", "They ride away, still asleep. Shhh! Nobody sneeze.", "ride"],
+      pull: ["🎺", 1, "Very loud trumpet", "thing", "Squonk! It will never toot again. Parents clap quietly."] },
+    { ask: "A vampire is on the track. Five loaves of garlic bread are on the other one.",
+      stay: ["🧛", 1, "Hungry vampire", "people", "He leaps over it with a swoosh of his cape. Show-off.", "jump"],
+      pull: ["🥖", 5, "Garlic bread", "food", "The vampire says thank you. You say, \"My bread!\""] },
+    { ask: "An elephant is on the track. Ten peanuts she was saving are on the other one.",
+      stay: ["🐘", 1, "Hungry elephant", "animal", "She jumps! The whole town shakes when she lands.", "jump"],
+      pull: ["🥜", 10, "10 special peanuts", "food", "Crunch! Now it is peanut butter. She brings the jelly."] },
+    { ask: "A bucket of slime, or a whole lot of glitter?",
+      stay: ["🪣", 1, "Slime", "thing", "Glorp. The trolley is green and sticky now."],
+      pull: ["✨", 10, "Glitter", "thing", "You will find glitter in your ears for ten years."] },
+    { ask: "A pirate's parrot is on the track. The pirate's treasure is on the other one.",
+      stay: ["🦜", 1, "Bossy parrot", "animal", "The parrot flies up and yells, \"Bad driver! Squawk!\"", "jump"],
+      pull: ["💰", 5, "Treasure", "thing", "It rains gold! The pirate says a lot of arrrrs."] },
+    { ask: "Five pumpkins are on the track. One giant apple pie is on the other one.",
+      stay: ["🎃", 5, "5 pumpkins", "food", "Pumpkin soup for the whole town!"],
+      pull: ["🥧", 1, "Giant apple pie", "food", "SPLAT! It smells like a holiday."] },
+    { ask: "A magic lamp with three wishes, or a normal lamp with zero wishes?",
+      stay: ["🪔", 1, "Magic lamp", "thing", "The genie wishes you had pulled the lever."],
+      pull: ["💡", 1, "Normal lamp", "thing", "It is dark now. You wish you had a lamp."] },
+    { ask: "A sloth is running away as fast as he can. He started yesterday.",
+      stay: ["🦥", 1, "Speedy sloth", "animal", "He jumps! It is the fastest thing he has ever done.", "jump"],
+      pull: ["🌴", 1, "The sloth's tree", "thing", "Timber! The sloth will notice next week."] },
+    { ask: "Your dad's stinky gym shoes are on the track. Your dad's giant TV is on the other one.",
+      stay: ["👟", 2, "Stinky gym shoes", "thing", "Phew! The whole street says thank you."],
+      pull: ["📺", 1, "Dad's giant TV", "thing", "Crash! Dad has to talk about his feelings now."] },
+    { ask: "A mermaid is on the track. Five of her best seashells are on the other one.",
+      stay: ["🧜", 1, "Mermaid", "people", "She does a perfect flip. Ten points!", "jump"],
+      pull: ["🐚", 5, "5 seashells", "thing", "Crunch! Now you have fancy sand."] },
+    { ask: "A hamster is on the track. His sunflower garden is on the other one.",
+      stay: ["🐹", 1, "Brave hamster", "animal", "He jumps higher than a house! Hamsters are amazing.", "jump"],
+      pull: ["🌻", 5, "Hamster's garden", "thing", "Seeds everywhere! He stuffs them all in his cheeks."] },
+
+    // --- People problems ---
+    { ask: "Five bike racers are on the track. One person selling lemonade is on the other one.",
+      stay: ["🚴", 5, "5 bike racers", "people", "They all jump it at once! The crowd goes wild!", "jump"],
+      pull: ["🧑", 1, "Lemonade seller", "people", "They hop on the roof. Lemonade trolley! Fifty cents!", "ride"] },
+    { ask: "Your teacher is on the track. Your principal is on the other one.",
+      stay: ["🧑‍🏫", 1, "Your teacher", "people", "Great jump! But now there is a quiz about trolleys.", "jump"],
+      pull: ["🧑‍💼", 1, "Your principal", "people", "The principal rides away. School is closed today!", "ride"] },
+    { ask: "Five kids are on the track. The giant sandcastle they built all day is on the other one.",
+      stay: ["🧒", 5, "5 sandy kids", "people", "They hop on the roof and leave sand everywhere.", "ride"],
+      pull: ["🏰", 1, "Giant sandcastle", "thing", "Fwoosh! Now it is a giant sandbox. The kids cheer!"] },
+    { ask: "Five campers are on the track, telling spooky stories. Their only tent is on the other one.",
+      stay: ["🧑", 5, "5 spooked campers", "people", "They scream and jump. Best spooky story ever!", "jump"],
+      pull: ["⛺", 1, "Their only tent", "thing", "Rip! Tonight they sleep under the stars, and one raccoon."] },
+    { ask: "A mail carrier is on the track. Ten birthday cards, all for you, are on the other one.",
+      stay: ["🧑", 1, "Speedy mail carrier", "people", "They hop on the roof. Now the mail comes by trolley!", "ride"],
+      pull: ["✉️", 10, "10 birthday cards", "thing", "It is raining cards! Grandma's still has five dollars in it."] },
+    { ask: "Five people waiting for a roller coaster are on the track. The roller coaster is on the other one.",
+      stay: ["🧍", 5, "5 people in line", "people", "They ride away screaming with their hands up.", "ride"],
+      pull: ["🎢", 1, "The roller coaster", "thing", "Now it is a flat coaster. It is not as fun."] },
+    { ask: "Your best friend is on the track. The giant cookie you were going to share is on the other one.",
+      stay: ["🧒", 1, "Your best friend", "people", "They ride away waving. They still want that cookie!", "ride"],
+      pull: ["🍪", 1, "Giant cookie", "food", "Crumbs! At least now it is easy to share."] },
+    { ask: "An astronaut is on the track. The astronaut's rocket is on the other one.",
+      stay: ["🧑‍🚀", 1, "Bouncy astronaut", "people", "One small jump for a person. One big jump for a trolley!", "jump"],
+      pull: ["🚀", 1, "The rocket", "thing", "It goes whoosh, sideways. That is not how rockets work."] },
+    { ask: "A baby in a toy car is on the track. Five bottles of the baby's milk are on the other one.",
+      stay: ["👶", 1, "Baby driver", "people", "The baby zooms onto the roof and honks at you.", "ride"],
+      pull: ["🍼", 5, "5 bottles of milk", "food", "WAAAAAH! That is the loudest sound on Earth."] },
+    { ask: "An artist is on the track. Their painting of a potato is on the other one.",
+      stay: ["🧑‍🎨", 1, "Potato artist", "people", "The artist jumps and paints the trolley on the way down.", "jump"],
+      pull: ["🖼️", 1, "Potato painting", "thing", "Now it is a painting of mashed potatoes."] },
+    { ask: "A strong man is on the track. The five heavy rocks he lifts are on the other one.",
+      stay: ["🏋️", 1, "Strong man", "people", "He jumps over it with one leg. Show-off.", "jump"],
+      pull: ["🪨", 5, "5 heavy rocks", "thing", "Now they are pebbles. He lifts them with one finger."] },
+    { ask: "A bride and groom are on the track. Their giant wedding cake is on the other one.",
+      stay: ["💑", 1, "Bride and groom", "people", "They ride off on the roof. Best wedding car ever!", "ride"],
+      pull: ["🍰", 1, "Giant wedding cake", "food", "SPLAT! Every guest gets cake, mostly in their hair."] },
+    { ask: "A detective is on the track. Five magnifying glasses are on the other one.",
+      stay: ["🕵️", 1, "Busy detective", "people", "The detective jumps and writes down, \"Clue: big trolley.\"", "jump"],
+      pull: ["🔍", 5, "5 magnifying glasses", "thing", "Crunch! The case of the broken glass is easy to solve."] },
+    { ask: "Five grandpas are on the track, playing cards. Their favorite comfy couch is on the other one.",
+      stay: ["👴", 5, "5 card-playing grandpas", "people", "They ride away on the roof and never stop playing.", "ride"],
+      pull: ["🛋️", 1, "Favorite comfy couch", "thing", "Poof! They find 40 lost coins and one very old sandwich."] },
+    { ask: "Santa is on the track. His sleigh is on the other one.",
+      stay: ["🎅", 1, "Santa", "people", "Ho ho ho! He rides away and drops presents on roofs.", "ride"],
+      pull: ["🛷", 1, "Santa's sleigh", "thing", "Jingle jangle crunch. The reindeer get the day off."] },
+    { ask: "Five tourists are on the track. Their tour guide is on the other one.",
+      stay: ["🧑", 5, "5 tourists", "people", "They ride away and take a thousand pictures.", "ride"],
+      pull: ["👩", 1, "The tour guide", "people", "She jumps and says, \"On your left, a trolley!\"", "jump"] },
+    { ask: "A dentist is on the track. All the candy in your house is on the other one.",
+      stay: ["🧑‍⚕️", 1, "Your dentist", "people", "The dentist jumps and yells, \"Don't forget to floss!\"", "jump"],
+      pull: ["🍬", 10, "All your candy", "food", "It is raining candy! The dentist faints."] },
+    { ask: "A pilot is on the track. The pilot's airplane is on the other one.",
+      stay: ["🧑‍✈️", 1, "Sleepy pilot", "people", "The pilot jumps and says, \"Thank you for flying with us.\"", "jump"],
+      pull: ["✈️", 1, "Parked airplane", "thing", "Crunch! Tiny bags of pretzels fly everywhere."] },
+    { ask: "A farmer is on the track. The giant watermelon he grew for a year is on the other one.",
+      stay: ["👨‍🌾", 1, "Proud farmer", "people", "He rides away yelling, \"Water my watermelon!\"", "ride"],
+      pull: ["🍉", 1, "Giant watermelon", "food", "SPLOOSH! Everyone gets a slice, and a bath."] },
+    { ask: "Ten people are playing hide-and-seek. One person has been counting since last week.",
+      stay: ["🧒", 10, "10 bad hiders", "people", "They all jump up. \"Found you!\" says the trolley.", "jump"],
+      pull: ["🧍", 1, "Very slow counter", "people", "\"Nine hundred and... hey! Now I have to start over!\"", "jump"] },
+
+    // --- More problems ---
+    { ask: "Five hot pizzas are on the track. The person delivering them is on the other one.",
+      stay: ["🍕", 5, "5 hot pizzas", "food", "Cheese on the wheels! The trolley smells delicious."],
+      pull: ["🧑", 1, "Pizza delivery person", "people", "They ride away. Delivery in five minutes!", "ride"] },
+    { ask: "A giant stack of pancakes is on the track. Five hungry lumberjacks are on the other one.",
+      stay: ["🥞", 1, "Giant pancake stack", "food", "Now they are even flatter pancakes."],
+      pull: ["🧔", 5, "5 hungry lumberjacks", "people", "They ride off to find breakfast.", "ride"] },
+    { ask: "Your lunch is on the track. The lunch lady is on the other one.",
+      stay: ["🍱", 1, "Your lunch", "food", "Splat! It looks the same as before."],
+      pull: ["👩‍🍳", 1, "The lunch lady", "people", "She jumps and lands with an extra scoop for you.", "jump"] },
+    { ask: "Ten snowballs are on the track. Five skiers are on the other one.",
+      stay: ["⚪", 10, "10 snowballs", "thing", "Poof! It is snowing inside the trolley."],
+      pull: ["⛷️", 5, "5 skiers", "people", "They all do a big ski jump. Wow!", "jump"] },
+    { ask: "Your bike is on the track. Your scooter is on the other one.",
+      stay: ["🚲", 1, "Your bike", "thing", "Ding ding crunch. You have a unicycle now."],
+      pull: ["🛴", 1, "Your scooter", "thing", "Snap! You have a very short scooter now."] },
+    { ask: "Five pots of honey are on the track. Five bees are on the other one.",
+      stay: ["🍯", 5, "5 pots of honey", "food", "The trolley is so sticky that it picks up three hats."],
+      pull: ["🐝", 5, "5 busy bees", "animal", "They buzz over it. They have work to do.", "jump"] },
+    { ask: "Five monkeys are on the track. The zookeeper is on the other one.",
+      stay: ["🐒", 5, "5 silly monkeys", "animal", "They ride on the roof and steal your hat.", "ride"],
+      pull: ["🧑", 1, "The zookeeper", "people", "The zookeeper leaps like a monkey. Good teacher!", "jump"] },
+    { ask: "Five library books are on the track. The librarian is on the other one.",
+      stay: ["📕", 5, "5 library books", "thing", "Pages everywhere! You owe the library nine dollars."],
+      pull: ["👩", 1, "The librarian", "people", "She rides away whispering, \"Wheeee.\"", "ride"] },
+    { ask: "The biggest donut in town is on the track. Five police officers are on the other one.",
+      stay: ["🍩", 1, "Biggest donut in town", "food", "Sprinkles everywhere! The whole town comes to help."],
+      pull: ["👮", 5, "5 police officers", "people", "They ride away and turn on their sirens. WEE-OO!", "ride"] },
+    { ask: "A giant lollipop is on the track. A kid with a loose tooth is on the other one.",
+      stay: ["🍭", 1, "Giant lollipop", "food", "Crack! Now it is a thousand tiny lollipops."],
+      pull: ["👧", 1, "Kid with a loose tooth", "people", "She jumps, and the tooth pops out. Five dollars!", "jump"] },
+    { ask: "Two boxing gloves are on the track. The kangaroo who wears them is on the other one.",
+      stay: ["🥊", 2, "2 boxing gloves", "thing", "Pow! The gloves lose this fight."],
+      pull: ["🦘", 1, "Boxing kangaroo", "animal", "BOING! That was the easiest jump of her life.", "jump"] },
+    { ask: "A giraffe is on the track. His five very long neckties are on the other one.",
+      stay: ["🦒", 1, "Fancy giraffe", "animal", "He rides on the roof. Watch out for bridges!", "ride"],
+      pull: ["👔", 5, "5 long neckties", "thing", "Rip! Now they are neckties for mice."] },
+    { ask: "Grandpa's rocking chair is on the track. Grandpa's race car is on the other one.",
+      stay: ["🪑", 1, "Grandpa's rocking chair", "thing", "Crack! Grandpa drives his race car to buy a new one."],
+      pull: ["🏎️", 1, "Grandpa's race car", "thing", "Vroom crunch! Grandpa puts wheels on his chair."] },
+    { ask: "Five scientists are on the track. Their bubbling potion is on the other one.",
+      stay: ["🧑‍🔬", 5, "5 scientists", "people", "They all jump, then write down how high.", "jump"],
+      pull: ["🧪", 1, "Bubbling potion", "thing", "Bloop! The trolley is purple and can hum now."] },
+    { ask: "Five builders are on the track. Five sandwiches they packed for lunch are on the other one.",
+      stay: ["👷", 5, "5 builders", "people", "They ride away and fix the roof on the way.", "ride"],
+      pull: ["🥪", 5, "5 sandwiches", "food", "Squish! They are very thin sandwiches now."] },
+    { ask: "A magician's hat is on the track. The magician's rabbit is on the other one.",
+      stay: ["🎩", 1, "Magic hat", "thing", "Flat! Now it is a magic plate."],
+      pull: ["🐰", 1, "Magic rabbit", "animal", "Hop! Ta-da! The rabbit takes a bow.", "jump"] },
+    { ask: "A basketball player is on the track. Ten basketballs are on the other one.",
+      stay: ["⛹️", 1, "Basketball player", "people", "What a jump! Two points!", "jump"],
+      pull: ["🏀", 10, "10 basketballs", "thing", "Boing boing pop! One goes in the hoop."] },
+    { ask: "Five pairs of goggles are on the track. Five swimmers are on the other one.",
+      stay: ["🥽", 5, "5 pairs of goggles", "thing", "Crunch! Everyone swims with their eyes shut today."],
+      pull: ["🏊", 5, "5 swimmers", "people", "They dive right over the trolley. Splash!", "jump"] },
+    { ask: "A panda is on the track. Five bamboo plants are on the other one.",
+      stay: ["🐼", 1, "Snacking panda", "animal", "The panda rides on the roof and does not stop chewing.", "ride"],
+      pull: ["🎋", 5, "The panda's dinner", "food", "Crunch! That is also the sound the panda makes."] },
+    { ask: "Ten dodgeballs are on the track. Your gym teacher is on the other one.",
+      stay: ["🔴", 10, "10 dodgeballs", "thing", "Pop pop pop! Gym class is a nap today."],
+      pull: ["🏃", 1, "Your gym teacher", "people", "The teacher jumps it and yells, \"Now do ten laps!\"", "jump"] },
+    { ask: "Every spelling test is on the track. Every math test is on the other one.",
+      stay: ["📝", 5, "Every spelling test", "thing", "Hooray! Now you can spel howevr you wunt."],
+      pull: ["🧮", 5, "Every math test", "thing", "Hooray! Two plus two is whatever you like."] },
+    { ask: "A raccoon is on the track. Her favorite trash can is on the other one.",
+      stay: ["🦝", 1, "Hungry raccoon", "animal", "She rides away wearing your sunglasses.", "ride"],
+      pull: ["🗑️", 1, "Favorite trash can", "thing", "Clang! It is raining banana peels."] },
+    { ask: "Five buckets of popcorn are on the track. A movie star is on the other one.",
+      stay: ["🍿", 5, "5 buckets of popcorn", "food", "Pop pop pop! It looks like snow and tastes like butter."],
+      pull: ["👩", 1, "Movie star", "people", "She rides away waving. She does her own stunts!", "ride"] },
+    { ask: "Your aunt is on the track. Her famous stew is on the other one.",
+      stay: ["👩", 1, "Your aunt", "people", "She jumps over it and still pinches your cheeks.", "jump"],
+      pull: ["🥘", 1, "Famous stew", "food", "Splash! The trolley asks for the recipe."] },
+    { ask: "A sailboat is on the track. Five sailors are on the other one.",
+      stay: ["⛵", 1, "The sailboat", "thing", "Crunch! Now it is a raft with big dreams."],
+      pull: ["🧑", 5, "5 sailors", "people", "They ride away yelling, \"Land ho!\" It is all land.", "ride"] },
+    { ask: "A fox is on the track. Five bunches of grapes are on the other one.",
+      stay: ["🦊", 1, "Sneaky fox", "animal", "The fox jumps over the lazy trolley.", "jump"],
+      pull: ["🍇", 5, "5 bunches of grapes", "food", "Squish! Now the wheels are purple."] },
+    { ask: "Five cameras are on the track. A photographer is on the other one.",
+      stay: ["📷", 5, "5 cameras", "thing", "Click click crunch! They got one great picture."],
+      pull: ["🧑", 1, "Photographer", "people", "They jump and take a picture in the air. Say cheese!", "jump"] },
+    { ask: "Five giant crayons are on the track. The toddler who draws on walls is on the other one.",
+      stay: ["🖍️", 5, "5 giant crayons", "thing", "The trolley draws a very long line. It is art!"],
+      pull: ["👧", 1, "Toddler artist", "people", "She rides away and draws all over the roof.", "ride"] },
+    { ask: "Five clean windows are on the track. The person who washed them is on the other one.",
+      stay: ["🪟", 5, "5 clean windows", "thing", "Crash! Well, they will never get dirty again."],
+      pull: ["🧑", 1, "Window washer", "people", "They ride away and wash the trolley too.", "ride"] },
+    { ask: "Ten croissants are on the track. The baker who made them is on the other one.",
+      stay: ["🥐", 10, "10 croissants", "food", "Flakes everywhere! Every pigeon in town is here."],
+      pull: ["👨‍🍳", 1, "The baker", "people", "He jumps and lands in a big bag of flour. Poof!", "jump"] }
+  ];
+  const ROUNDS = PROBLEMS.length;
+
+  // ===== THE PRACTICE QUESTION: comes first and does not count =====
+  const PRACTICE = {
+    ask: "Do nothing and squash 5 people. Or pull the lever to go up and squash 1 person. You pick!",
+    stay: ["🧍", 5, "Do nothing: squash 5 people", "people", "Squash! 5 flat people. Pop! They are fine. Now for the silly ones!", "squash"],
+    pull: ["🧍", 1, "Pull the lever: squash 1 person", "people", "Squash! 1 flat person. Pop! They are fine. Now for the silly ones!", "squash"]
+  };
+
+  // ===== WHAT KIND OF DRIVER ARE YOU? (the first one that fits wins) =====
+  // s.pulls is how often you pulled the lever. The others count what you ran into.
+  // usual(...) is how many of something you would hit if you picked by flipping a coin.
+  const usual = kind => PROBLEMS.reduce((n, p) => n + (p.stay[3] === kind) + (p.pull[3] === kind), 0) / 2;
+  const DRIVERS = [
+    { name: "Lever Lover",         fits: s => s.pulls >= ROUNDS * 0.75, say: "You see a lever, you pull it. The lever needs a nap." },
+    { name: "Professional Napper", fits: s => s.pulls <= ROUNDS * 0.25, say: "You did almost nothing. You did it very well." },
+    { name: "People Person",       fits: s => s.people >= usual('people') * 1.12, say: "You keep running into people. They all want a ride home." },
+    { name: "Snack Smasher",       fits: s => s.food >= usual('food') * 1.12,   say: "The trolley is covered in lunch. Please wash it." },
+    { name: "Zoo Troublemaker",    fits: s => s.animal >= usual('animal') * 1.12, say: "The animals had a vote. You must say sorry to the cat." },
+    { name: "Stuff Squasher",      fits: s => s.thing >= usual('thing') * 1.12,  say: "Nothing is safe on a shelf when you are around." },
+    { name: "Agent of Chaos",      fits: s => true,           say: "Nobody knows what you will do next. Not even you." }
+  ];
+
+  const $ = id => document.getElementById(id);
+  const canvas = $('canvas'), ctx = canvas.getContext('2d');
+
+  // ===== WHERE THE TRACKS ARE =====
+  const LOW = 565, HIGH = 385;          // height of each track
+  const FORK_START = 480, FORK_END = 780;
+  const THINGS_X = 1000;                // the middle of the stuff on the tracks
+  const START_X = 200;
+
+  function trackY(x, up) {
+    if (!up) return LOW;
+    const t = Math.max(0, Math.min(1, (x - FORK_START) / (FORK_END - FORK_START)));
+    return LOW + (HIGH - LOW) * t * t * (3 - 2 * t);
+  }
+  const trackAngle = (x, up) => Math.atan2(trackY(x + 5, up) - trackY(x - 5, up), 10);
+
+  // ===== THE GAME: what is happening now =====
+  let state = 'menu';         // menu, choose, roll, or result
+  let deck = [];              // problems you have not done yet
+  let paused = false;         // did you go to the menu in the middle of a game?
+  let practiced = false;      // have you done the practice question?
+  let round = 0, score, problem, pulled = false;
+  let trolley = { x: START_X, wait: 0 };
+  let items = [], bits = [], boom = null, lever = 0, time = 0;
+
+  function shuffle(list) {
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [list[i], list[j]] = [list[j], list[i]];
+    }
+    return list;
+  }
+
+  function startGame() {
+    if (!paused) {
+      round = 0;
+      deck = shuffle([...PROBLEMS]);
+      if (!practiced) deck.push(PRACTICE);
+      score = { pulls: 0, animal: 0, food: 0, people: 0, thing: 0, pictures: [], agreed: 0, compared: 0 };
+    }
+    paused = false;
+    $('menu').hidden = true;
+    $('question').hidden = $('choices').hidden = false;
+    nextProblem();
+  }
+
+  function nextProblem() {
+    if (!deck.length) return endGame();
+    problem = deck.pop();
+    const practice = problem === PRACTICE;
+    if (!practice) round++;
+    pulled = false;
+    trolley = { x: START_X, wait: 0 };
+    bits = []; boom = null;
+    worldVotes = null;
+    $('world').hidden = true;
+    items = [...putOnTrack(problem.stay, false), ...putOnTrack(problem.pull, true)];
+    state = 'choose';
+    $('count').textContent = practice ? 'Practice question' : `Problem ${round} of ${ROUNDS}`;
+    $('words').textContent = problem.ask;
+    $('pull').hidden = $('stay').hidden = false;
+    $('next').hidden = true;
+    document.activeElement.blur();
+  }
+
+  // Line the things up on a track. More than 5 makes two rows of small ones.
+  function putOnTrack([pic, many, , , , move], up) {
+    const small = many > 5, perRow = small ? Math.ceil(many / 2) : many;
+    const size = many === 1 ? 100 : small ? 50 : 66;
+    return Array.from({ length: many }, (_, i) => ({
+      pic, up, size, move: move || 'fly',
+      x: THINGS_X + (i % perRow - (perRow - 1) / 2) * size * 1.15,
+      y: (up ? HIGH : LOW) + 4 - size / 2 - (small && i >= perRow ? size : 0),
+      vx: 0, vy: 0, turn: 0, spin: 0, flat: 0, hit: false
+    }));
+  }
+
+  function choose(pull) {
+    if (state !== 'choose') return;
+    pulled = pull;
+    state = 'roll';
+    const side = pull ? problem.pull : problem.stay;
+    if (problem === PRACTICE) practiced = true;
+    else if (pull) score.pulls++;
+    if (side[1] && problem !== PRACTICE) { score[side[3]]++; score.pictures.push(side[0]); }
+    $('pull').hidden = $('stay').hidden = true;
+    if (WORLD.url && problem !== PRACTICE) sendVote(problem, pull, score);
+    beep(pull ? 300 : 200, pull ? 500 : 180, 0.15);
+  }
+
+  function showResult() {
+    state = 'result';
+    $('words').textContent = (pulled ? problem.pull : problem.stay)[4];
+    $('next').textContent = problem === PRACTICE ? 'Start the game ➜' : deck.length ? 'Next ➜' : 'What kind of driver am I?';
+    $('next').hidden = false;
+    $('next').focus({ preventScroll: true });
+    showWorld();
+  }
+
+  // ===== WORLD VOTES: send your vote and find out what everyone else did =====
+  let worldVotes = null;      // null = still waiting, 'broken' = could not get them
+
+  // The question is the problem's name. If you change the words, its votes start over.
+  const voteName = p => p.ask.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 80);
+
+  // Only your first vote on each problem counts, so remember which ones you did
+  function votedAlready(name) {
+    try { return localStorage.getItem('trolley-vote-' + name) !== null; } catch { return false; }
+  }
+  function rememberVote(name) {
+    try { localStorage.setItem('trolley-vote-' + name, '1'); } catch { /* that's okay */ }
+  }
+
+  async function sendVote(p, pull, myScore) {
+    const name = voteName(p);
+    let answer = 'broken';
+    try {
+      const reply = await fetch(WORLD.url.replace(/\/+$/, '') + '/rest/v1/rpc/trolley_vote', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', apikey: WORLD.key },
+        body: JSON.stringify({ p_problem: name, p_pulled: votedAlready(name) ? null : pull }),
+        signal: AbortSignal.timeout(6000)
+      });
+      if (!reply.ok) throw new Error('World votes answered ' + reply.status);
+      const { pulled: up, stayed: down } = await reply.json();
+      answer = { up, down };
+      rememberVote(name);
+      if (up + down > 0) {
+        myScore.compared++;
+        if ((pull ? up : down) * 2 >= up + down) myScore.agreed++;
+      }
+    } catch (problemWithVotes) {
+      console.warn(problemWithVotes);
+    }
+    if (problem !== p || state === 'choose') return;   // you already moved on
+    worldVotes = answer;
+    showWorld();
+  }
+
+  function showWorld() {
+    if (state !== 'result' || !worldVotes) return;
+    const broken = worldVotes === 'broken', all = broken ? 0 : worldVotes.up + worldVotes.down;
+    $('bar').hidden = !all;
+    if (broken) $('world-words').textContent = "🌍 Can't reach the world right now.";
+    else if (!all) $('world-words').textContent = '🌍 No votes yet.';
+    else {
+      const up = Math.round(worldVotes.up / all * 100);
+      $('world-words').textContent = `🌍 ${up}% pulled the lever, ${100 - up}% did nothing (${all.toLocaleString()} ${all === 1 ? 'vote' : 'votes'})`;
+      $('bar-pull').style.width = up + '%';
+    }
+    $('world').hidden = false;
+  }
+
+  function endGame() {
+    const driver = DRIVERS.find(d => d.fits(score));
+    showMenu();
+    $('title').textContent = driver.name;
+    $('message').textContent = `${driver.say} You pulled the lever ${score.pulls} out of ${ROUNDS} times.${score.compared ? ` You agreed with most of the world ${score.agreed} out of ${score.compared} times.` : ''} You ran into:`;
+    $('bonked').textContent = score.pictures.join(' ');
+    $('bonked').hidden = false;
+    $('play').textContent = 'Play again';
+    [523, 659, 784, 1047].forEach((note, i) => setTimeout(() => beep(note, note, 0.18), i * 130));
+  }
+
+  function showMenu() {
+    state = 'menu';
+    items = []; bits = []; boom = null; pulled = false;
+    trolley = { x: START_X, wait: 0 };
+    $('title').textContent = 'Absurd Trolley Problems';
+    $('message').textContent = 'A trolley is coming! Pull the lever or do nothing. There are no right answers, only silly ones.';
+    $('bonked').hidden = true;
+    $('play').textContent = 'Play';
+    $('question').hidden = $('choices').hidden = $('world').hidden = true;
+    $('menu').hidden = false;
+    $('play').focus({ preventScroll: true });
+  }
+
+  // Go to the menu but remember your place
+  function pauseGame() {
+    if (state === 'menu') return;
+    if (state === 'choose') { deck.push(problem); if (problem !== PRACTICE) round--; }   // ask this one again
+    showMenu();
+    paused = true;
+    $('message').textContent = `You have done ${round} of ${ROUNDS} problems. The trolley is waiting!`;
+    $('play').textContent = 'Keep going';
+  }
+
+  // ===== CONTROLS =====
+  $('play').onclick = startGame;
+  $('pull').onclick = () => choose(true);
+  $('stay').onclick = () => choose(false);
+  $('next').onclick = nextProblem;
+  $('sound').onclick = () => {
+    soundOn = !soundOn;
+    $('sound').textContent = soundOn ? '🔊' : '🔇';
+    $('sound').setAttribute('aria-pressed', soundOn);
+  };
+  addEventListener('keydown', e => {
+    if (e.code === 'ArrowUp') { e.preventDefault(); choose(true); }
+    if (e.code === 'ArrowDown') { e.preventDefault(); choose(false); }
+    if (e.code === 'Escape') pauseGame();
+  });
+
+  // ===== SOUNDS: a beep that slides from one note to another =====
+  let soundOn = true, audio;
+  function beep(from, to, long, shape = 'square') {
+    if (!soundOn || !window.AudioContext) return;
+    audio = audio || new AudioContext();
+    if (audio.state === 'suspended') audio.resume();
+    const now = audio.currentTime, tone = audio.createOscillator(), loud = audio.createGain();
+    tone.type = shape;
+    tone.frequency.setValueAtTime(from, now);
+    tone.frequency.exponentialRampToValueAtTime(to, now + long);
+    loud.gain.setValueAtTime(0.08, now);
+    loud.gain.exponentialRampToValueAtTime(0.001, now + long);
+    tone.connect(loud).connect(audio.destination);
+    tone.start(now); tone.stop(now + long);
+  }
+
+  // ===== BONK! What happens when the trolley gets to something =====
+  const WORDS = { fly: ['BONK!', 'SPLAT!', 'KABOOM!', 'WHAM!'], ride: ['HOP ON!', 'YAHOO!'], jump: ['BOING!', 'HUP!', 'WHEEE!'], squash: ['SQUASH!', 'SPLOOSH!'] };
+
+  function hit(item) {
+    item.hit = true;
+    if (!boom) {
+      const words = WORDS[item.move];
+      boom = { text: words[Math.floor(Math.random() * words.length)], age: 0, y: item.up ? 270 : 440 };
+    }
+    if (item.move === 'fly') {
+      item.vx = 250 + Math.random() * 450;
+      item.vy = -500 - Math.random() * 400;
+      item.spin = (Math.random() - 0.5) * 16;
+      for (let i = 0; i < 6; i++) bits.push({
+        x: item.x, y: item.y, vx: (Math.random() - 0.3) * 600, vy: -Math.random() * 600,
+        color: ['#ffd93d', '#fff', '#ff9f1c', '#e8413a'][i % 4], size: 5 + Math.random() * 9
+      });
+      beep(260, 60, 0.2);
+    } else if (item.move === 'jump') {
+      item.vy = -950;
+      item.ground = item.y;
+      beep(250, 800, 0.3, 'sine');
+    } else if (item.move === 'squash') {
+      beep(400, 70, 0.25);
+    } else if (item.move === 'ride') {
+      item.hop = 0;
+      item.fromX = item.x - trolley.x; item.fromY = item.y;
+      item.seat = (item.x - THINGS_X) * 0.75;   // where to stand on the roof
+      beep(250, 600, 0.25, 'sine');
+    }
+  }
+
+  // ===== MOVE: what changes every moment (dt = seconds since last time) =====
+  function update(dt) {
+    time += dt;
+    const leverGoal = pulled ? 1 : 0;
+    lever += Math.max(-dt * 6, Math.min(dt * 6, leverGoal - lever));
+
+    if (state === 'roll') {
+      trolley.x += TROLLEY_SPEED * dt;
+      const front = trolley.x + 145;
+      for (const item of items) {
+        // Jumpers leap a little early so they clear the roof
+        const early = item.move === 'jump' || item.move === 'ride' ? 130 : 0;
+        if (item.up === pulled && !item.hit && front + early > item.x - item.size / 2) hit(item);
+      }
+      if (trolley.x > 1500) trolley.wait += dt;
+      if (trolley.wait > 0.1) showResult();
+    }
+
+    for (const item of items) {
+      if (!item.hit) continue;
+      if (item.move === 'squash') {
+        // Flat while the trolley is on top, then pop!
+        const goal = trolley.x - 160 > item.x ? 0 : 1;
+        if (goal === 0 && !item.popped) { item.popped = true; beep(300, 900, 0.12, 'sine'); }
+        item.flat += Math.max(-dt * 6, Math.min(dt * 10, goal - item.flat));
+        continue;
+      }
+      if (item.move === 'ride') {
+        item.hop = Math.min(1, item.hop + dt * 3);
+        const roof = trackY(trolley.x, item.up) - 160 - item.size / 2;
+        item.x = trolley.x + item.fromX + (item.seat - item.fromX) * item.hop;
+        item.y = item.fromY + (roof - item.fromY) * item.hop - Math.sin(item.hop * Math.PI) * 90;
+        continue;
+      }
+      item.vy += (item.move === 'jump' ? 1500 : 1300) * dt;
+      item.x += item.vx * dt;
+      item.y += item.vy * dt;
+      item.turn += item.spin * dt;
+      if (item.move === 'jump' && item.y > item.ground) { item.y = item.ground; item.vy = 0; }
+    }
+    for (const bit of bits) { bit.vy += 1300 * dt; bit.x += bit.vx * dt; bit.y += bit.vy * dt; }
+    bits = bits.filter(bit => bit.y < 760);
+    if (boom) boom.age += dt;
+  }
+
+  // ===== DRAW: paint the picture =====
+  function draw() {
+    ctx.fillStyle = '#8fd3f4'; ctx.fillRect(0, 0, 1280, 720);
+    ctx.fillStyle = '#fff';
+    for (let i = 0; i < 4; i++) {
+      const x = (i * 400 + time * 12) % 1600 - 150;
+      for (const [dx, r] of [[-40, 24], [0, 36], [42, 26]]) { ctx.beginPath(); ctx.arc(x + dx, 215 + i % 2 * 35, r, 0, 7); ctx.fill(); }
+    }
+    ctx.fillStyle = '#6bbf59'; ctx.fillRect(0, 300, 1280, 420);
+
+    drawTrack(true);
+    drawTrack(false);
+    drawLever();
+    if (problem && state !== 'menu') {
+      drawLabel(problem.pull[2], HIGH + 43);
+      drawLabel(problem.stay[2], LOW + 43);
+    }
+    // Jumpers and squashed people are behind the trolley. Everything else is in front.
+    for (const item of items) if (item.move === 'jump' || item.move === 'squash') drawItem(item);
+    drawTrolley();
+    for (const item of items) if (item.move === 'fly' || item.move === 'ride') drawItem(item);
+    for (const bit of bits) { ctx.fillStyle = bit.color; ctx.beginPath(); ctx.arc(bit.x, bit.y, bit.size, 0, 7); ctx.fill(); }
+
+    if (boom && boom.age < 0.9) {
+      ctx.save();
+      ctx.translate(700, boom.y);
+      ctx.rotate(-0.12);
+      const grow = Math.min(1, boom.age * 7);
+      ctx.scale(grow, grow);
+      bigText(boom.text, 0, 0, 90, '#ffd93d', '#c1121f', 18);
+      ctx.restore();
+    }
+  }
+
+  function bigText(text, x, y, size, color, edge, wide) {
+    ctx.font = `${size}px 'Arial Black', Arial, sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = edge; ctx.lineWidth = wide; ctx.strokeText(text, x, y);
+    ctx.fillStyle = color; ctx.fillText(text, x, y);
+  }
+  const drawLabel = (text, y) => bigText(text, THINGS_X, y, 25, '#fff', '#1d3557', 7);
+
+  function drawTrack(up) {
+    ctx.strokeStyle = '#7a4a24'; ctx.lineWidth = 12;
+    for (let x = up ? FORK_START + 30 : 0; x < 1290; x += 34) {
+      const a = trackAngle(x, up), y = trackY(x, up);
+      ctx.beginPath();
+      ctx.moveTo(x + Math.sin(a) * 24, y - Math.cos(a) * 24);
+      ctx.lineTo(x - Math.sin(a) * 24, y + Math.cos(a) * 24);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = '#444b59'; ctx.lineWidth = 6;
+    for (const side of [-13, 13]) {
+      ctx.beginPath();
+      for (let x = up ? FORK_START : 0; x <= 1290; x += 10) {
+        const a = trackAngle(x, up);
+        ctx.lineTo(x - Math.sin(a) * side, trackY(x, up) + Math.cos(a) * side);
+      }
+      ctx.stroke();
+    }
+  }
+
+  function drawLever() {
+    ctx.save();
+    ctx.translate(450, 515);
+    ctx.save();
+    ctx.rotate(-0.6 + lever * 1.2);
+    ctx.strokeStyle = '#222'; ctx.lineWidth = 12; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -85); ctx.stroke();
+    ctx.fillStyle = '#e8413a'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.arc(0, -90, 17, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = '#5c677d'; ctx.strokeStyle = '#222'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.roundRect(-32, -10, 64, 28, 8); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawTrolley() {
+    const { x } = trolley;
+    const shake = state === 'roll' ? Math.sin(time * 45) * 2 : Math.sin(time * 5) * 1.5;
+    ctx.save();
+    ctx.translate(x, trackY(x, pulled) + 8);
+    ctx.rotate(trackAngle(x, pulled) * 0.8);
+    ctx.strokeStyle = '#222'; ctx.lineWidth = 6;
+    const box = (bx, by, w, h, r, color) => { ctx.fillStyle = color; ctx.beginPath(); ctx.roundRect(bx, by, w, h, r); ctx.fill(); ctx.stroke(); };
+    const ball = (cx, cy, r, color) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.fill(); ctx.stroke(); };
+    ctx.save();
+    ctx.translate(0, shake);
+    box(-135, -150, 270, 132, 20, '#e8413a');
+    box(-150, -168, 300, 28, 14, '#ffd93d');
+    box(-112, -124, 58, 54, 8, '#e6f7ff');
+    box(-38, -124, 58, 54, 8, '#e6f7ff');
+    ball(80, -98, 32, '#fff');
+    ctx.fillStyle = '#222';
+    ctx.beginPath(); ctx.arc(90, -98 + (state === 'choose' ? Math.sin(time * 2) * 12 : 0), 12, 0, 7); ctx.fill();
+    ctx.restore();
+    for (const wx of [-75, 75]) {
+      ball(wx, -20, 24, '#fff');
+      ctx.beginPath();
+      ctx.moveTo(wx - Math.cos(x / 24) * 20, -20 - Math.sin(x / 24) * 20);
+      ctx.lineTo(wx + Math.cos(x / 24) * 20, -20 + Math.sin(x / 24) * 20);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawItem(item) {
+    ctx.save();
+    ctx.translate(item.x, item.y + (item.hit ? 0 : Math.sin(time * 4 + item.x) * 2));
+    ctx.rotate(item.turn);
+    ctx.translate(0, item.flat * item.size * 0.42);
+    ctx.scale(1 + item.flat * 0.6, 1 - item.flat * 0.85);
+    ctx.font = `${item.size}px 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#222';
+    ctx.fillText(item.pic, 0, 0);
+    ctx.restore();
+  }
+
+  // ===== GAME LOOP: move, draw, repeat =====
+  let last = performance.now();
+  function loop(now) {
+    const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
+    last = now;
+    update(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+</script>
+</body>
+</html>

@@ -1,0 +1,1082 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Late to School</title>
+<style>
+  /* ===== LOOKS: colors, sizes, and where things go ===== */
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { background: #12304f; color: #fff; height: 100vh; height: 100dvh; overflow: hidden; font-family: 'Arial Black', Arial, sans-serif;
+    user-select: none; -webkit-user-select: none; touch-action: none; }
+  #game, canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #hud { position: absolute; inset: 0; pointer-events: none; }
+  button { font: inherit; color: #fff; background: #1f6fd1; border: 4px solid #fff; border-radius: 16px; padding: 11px 18px; font-size: clamp(15px, 2vw, 21px); cursor: pointer; }
+  #reset.sure { background: #c92c3d; }
+  button:hover { background: #1757a8; }
+  button:focus-visible, a:focus-visible { outline: 5px solid #ffd23f; outline-offset: 2px; }
+  a { color: #fff; font-size: 15px; }
+  h1 { font-size: clamp(38px, 9vw, 104px); line-height: 1; color: #ffd23f; text-shadow: 5px 5px 0 #0a1c30; }
+  p { font: bold clamp(15px, 2vw, 22px)/1.4 Arial, sans-serif; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; align-items: center; }
+
+  #clock, #found { position: absolute; top: 12px; background: #0a1c30; border: 4px solid #fff; border-radius: 14px; padding: 5px 13px; font-size: clamp(15px, 2.2vw, 24px); }
+  #clock { left: 12px; } #clock.late { background: #c92c3d; }
+  #found { right: 12px; }
+  #dot { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px; border-radius: 50%; background: #fff; border: 2px solid #000; }
+  #dot.on { background: #ffd23f; scale: 1.7; }
+  #aim { position: absolute; top: calc(50% + 24px); left: 0; right: 0; text-align: center; font-size: clamp(16px, 2.2vw, 24px); color: #ffd23f; text-shadow: 0 0 6px #000, 2px 2px 0 #000; }
+  #say { position: absolute; bottom: 7%; left: 50%; transform: translateX(-50%); width: max-content; max-width: min(88vw, 800px); background: #0a1c30e6; border-radius: 16px; padding: 10px 20px; text-align: center; transition: opacity 0.3s; opacity: 0; }
+  #sleep { position: absolute; inset: 0; background: #000; opacity: 0; }
+  #flash { position: absolute; inset: 0; background: #fff; opacity: 0; }
+  #stick { position: absolute; width: 110px; height: 110px; margin: -55px; border: 4px solid #fff8; border-radius: 50%; }
+  #stick i { position: absolute; left: 30px; top: 30px; width: 42px; height: 42px; border-radius: 50%; background: #fffb; }
+  .touch { position: absolute; right: 16px; width: 82px; height: 82px; padding: 0; border-radius: 50%; font-size: 15px; pointer-events: auto; background: #1f6fd1bb; }
+  #pause-touch { top: 70px; height: 50px; border-radius: 16px; }
+  #jump { bottom: 116px; } #duck { bottom: 20px; }
+
+  #ending { position: absolute; left: 0; right: 0; bottom: 0; background: #0a1c30ee; padding: 16px 18px 20px; text-align: center; display: flex; flex-direction: column; gap: 10px; align-items: center; pointer-events: none; }
+  #ending h2 { font-size: clamp(22px, 4vw, 42px); line-height: 1.1; color: #ffd23f; }
+  #ending p { max-width: 850px; }
+  #ending small { font-size: 15px; }
+  #new { background: #ffd23f; color: #12304f; border-radius: 10px; padding: 3px 14px; font-size: 18px; }
+
+  .screen { position: fixed; inset: 0; background: #1d4e89c9; display: flex; flex-direction: column; align-items: center;
+    justify-content: safe center; gap: 18px; padding: 20px; text-align: center; overflow: auto; touch-action: auto; }
+  #how { display: grid; grid-template-columns: auto auto; gap: 4px 18px; text-align: left; font: bold clamp(14px, 1.8vw, 19px)/1.35 Arial, sans-serif; background: #0a1c30b0; padding: 14px 22px; border-radius: 16px; }
+  #how b { color: #ffd23f; }
+  #book { justify-content: flex-start; background: #1d4e89; }
+  #cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; width: 100%; max-width: 1150px; }
+  #tabs button.on { background: #ffd23f; color: #12304f; }
+  .card { background: #fff; color: #12304f; border-radius: 16px; padding: 12px 8px; font-size: 15px; line-height: 1.2; }
+  .card b { display: block; font-size: 44px; line-height: 1.2; }
+  .card small { display: block; margin-top: 5px; font: bold 13px/1.3 Arial, sans-serif; }
+  .card.locked { background: #12304f; color: #fff; }
+  .confetti { position: absolute; top: -8%; width: 12px; height: 18px; animation: fall 2.4s forwards linear; }
+  @keyframes fall { to { top: 110%; transform: rotate(700deg); } }
+  @media (prefers-reduced-motion: reduce) { .confetti { display: none; } }
+</style>
+</head>
+<body>
+<div id="game">
+  <canvas id="view"></canvas>
+  <div id="hud" hidden>
+    <div id="sleep"></div>
+    <div id="dot"></div><div id="aim"></div>
+    <div id="clock"></div><div id="found"></div>
+    <p id="say" role="status"></p>
+    <div id="stick" hidden><i></i></div>
+    <button id="pause-touch" class="touch" hidden>PAUSE</button>
+    <button id="jump" class="touch" hidden>JUMP</button>
+    <button id="duck" class="touch" hidden>DUCK</button>
+  </div>
+  <div id="ending" role="status" hidden><div id="new">NEW ENDING!</div><h2 id="end-name"></h2><p id="end-text"></p><small id="end-more"></small></div>
+  <div id="flash" style="pointer-events:none"></div>
+</div>
+<section id="menu" class="screen">
+  <h1 id="menu-name">Late to School</h1>
+  <p id="menu-text">It's 8:00. The bell rings at 8:30. What could go wrong?</p>
+  <p id="count"></p>
+  <div class="row"><button id="start">Wake up!</button><button id="open-book">Endings book</button><button id="sound"></button><button id="reset">Reset game</button></div>
+  <div id="how"></div>
+  <a href="../index.html">More games</a>
+</section>
+<section id="book" class="screen" hidden>
+  <h1 style="font-size:clamp(30px,6vw,60px)">Endings book</h1>
+  <p id="book-count"></p><button id="close-book">Close book</button><div id="tabs" class="row"></div><div id="cards"></div>
+</section>
+
+<script>
+/* ===== SETTINGS: easy numbers to change ===== */
+const START = 8 * 60;            // you wake up at 8:00 (counted in minutes)
+const EARLY = 8 * 60 + 13;       // get to class before this and nobody is there
+const BELL = 8 * 60 + 30;        // school starts at 8:30
+const SECONDS_PER_MINUTE = 2.5;  // how many real seconds one game minute takes
+const WALK = 6, BIKE = 13, JUMP = 5.6, GRAVITY = 15;
+const REACH = 3.4;               // how far your arm can reach
+const PANCAKES = 8;              // eat this many and you turn into a ball
+const MOUSE_SPEED = 0.0024;
+
+/* ===== ENDINGS =====
+   name: [picture, title, what happens, sky, what you see, hint in the book]
+   What you see is a list of [model, left or right, near or far, size, how it moves, how high] */
+const ENDINGS = {
+  ontime:      ['🎉', 'On Time!', 'You sit down just as the bell rings. Nobody can believe it. Your teacher faints.', 'hall', [['kid', -1, 0, 1, 'bounce'], ['teacher', 1.5, 0, 1, 'faint']], 'Get dressed and get to class. But not TOO fast.'],
+  early:       ['🦗', 'Way Too Early', 'Nobody is here. Just you and one cricket. You are now in charge of the school.', 'hall', [['kid', -1, 0, 1], ['cricket', 1.2, 0, 1, 'bounce']], 'Get dressed, then be super duper fast.'],
+  truth:       ['📝', 'The Honest One', 'You tell the whole story. The principal laughs so hard that you get a gold star AND a late slip.', 'hall', [['kid', -1.2, 0, 1], ['principal', 1.2, 0, 1, 'shake'], ['star', 0, 0, 0.6, 'spin', 2.6]], 'Be late, then talk to the principal.'],
+  aliens:      ['🛸', 'They Heard You', '"Aliens took me!" you say. The aliens are right behind you. "That is OUR hat," they say. Now you are all in trouble.', 'hall', [['kid', 0, 0, 1], ['alien', -2, 0.5, 1, 'bounce'], ['alien', 2, 0.5, 1, 'bounce']], 'Be late, then show the principal something from space.'],
+  run:         ['🏅', 'Fastest Kid Ever', 'You zoom past the principal so fast that the coach puts you on the track team. The principal wins second place.', 'day', [['kid', -1.2, -1, 1, 'run'], ['principal', 1.2, 1, 1, 'run']], 'Be late, then do not stop for the principal.'],
+  pajamas:     ['🥱', 'Pajama Day', 'Everyone stares at your pajamas. Then they all want some. Now every day is Pajama Day!', 'hall', [['pjkid', 0, 0, 1, 'bounce'], ['pjkid', -2, 1, 1, 'bounce'], ['pjkid', 2, 1, 1, 'bounce']], 'Get to class. Who needs real clothes?'],
+  saturday:    ['📅', 'It Is Saturday', 'The sign says: CLOSED. IT IS SATURDAY. You scream. A bird screams back.', 'day', [['kid', -1.4, 0, 1, 'shake'], ['sign', 0.4, 0, 1.2], ['bird', 2, 0, 1.6, 'bounce']], 'There is a sign by the school. Reading is important.'],
+  future:      ['🤖', 'The Year 3000', 'You slept for 1,000 years. School is taught by robots now. You are still late.', 'space', [['bed', -1.6, 1, 0.7], ['robot', 1.2, 0, 1, 'bounce']], 'Click, click, click. Just five more minutes...'],
+  lava:        ['🌋', 'Hotter Than Lava', 'The thermometer says 9,000 degrees. Grandma calls the fire trucks, and they fill your room with foam.', 'home', [['pjkid', -1, 0, 1, 'shake'], ['grandma', 1, 0, 1, 'run'], ['cloud', 0, -1, 0.7, 'float', 0], ['cloud', 2.5, 0, 0.6, 'float', 0], ['cloud', -2.6, 0, 0.6, 'float', 0]], 'Get back in bed. Then warm something up on the lamp.'],
+  soup:        ['🍲', 'Soup Forever', 'Grandma believes you! She makes soup. Then more soup. You have to eat soup until Friday.', 'home', [['grandma', -1.3, 0, 1, 'bounce'], ['soup', 1, 0, 1.6]], 'Get back in bed. Then cough at somebody.'],
+  twin:        ['🦝', 'The New You', 'The raccoon puts on your backpack and goes to school as you. Nobody notices. He gets better grades.', 'day', [['raccoon', 0, 0, 1.6, 'run']], 'Throw something at a raccoon. Rude!'],
+  trash:       ['🚀', 'Trash Can Rocket', 'WHOOSH! You fly right over school and land at the dump. Gary\'s family throws you a party.', 'space', [['trashcan', 0, 0, 1.4, 'float', 0.8], ['raccoon', -2, 0, 1, 'bounce'], ['raccoon', 2, 0, 1, 'bounce']], 'Make friends with Gary. He parks his rocket outside.'],
+  gary:        ['🍌', 'Gary\'s Homework', 'Gary eats your homework and turns in a banana peel. It wins the science fair.', 'hall', [['raccoon', -1, 0, 1.4, 'bounce'], ['trophy', 1.2, 0, 1, 'spin']], 'Gary the raccoon wants to help with your homework.'],
+  sockking:    ['🧦', 'King of the Socks', 'The monster loves it! You are the new Sock King. So THIS is where all the missing socks go.', 'dark', [['monster', 1.1, 0.6, 1, 'bounce'], ['kid', -1.2, 0, 1], ['crown', -1.2, 0, 1, 'float', 1.85]], 'Someone under your bed is hungry.'],
+  ball:        ['🥞', 'Pancake Ball', 'You are now perfectly round. You roll to school, through school, and out the other side.', 'day', [['ballkid', 0, 0, 1.3, 'roll', 1.2]], 'Eat a very, very big breakfast.'],
+  giant:       ['🦶', 'Too Big for School', 'You grow taller than a building. You wear the school as a hat.', 'day', [['kid', 0, 1.5, 1.5, 'bounce'], ['minischool', 0, 1.5, 1, 'bounce', 2.55], ['tree', -2.6, 0, 0.25], ['tree', 2.4, 0, 0.3]], 'Milk helps you grow. Drink it all.'],
+  burp:        ['💨', 'Burp to the Moon', 'BUUUUUURP! You blast through the roof and land on the moon. No school up here!', 'space', [['kid', 0, 0, 1, 'float', 0.5], ['moon', 3, 6, 2, 'spin', 3]], 'Fizzy tummy? Do NOT jump.'],
+  backtobed:   ['😴', 'Nope', 'You went outside. You did not like it. You went back to bed. Good try!', 'home', [['bed', 0, 0.5, 0.9]], 'Go outside. Change your mind.'],
+  seagulls:    ['🐦', 'Bird Boss', '900 birds are now your best friends. They carry you around all day and poop on your enemies.', 'day', [['kid', 0, 0, 1, 'float', 0.9], ['bird', -1, 0, 1.6, 'bounce', 2.3], ['bird', 1, 0, 1.6, 'bounce', 2.3], ['bird', 0, 0, 1.6, 'bounce', 3], ['bird', -2.4, 1, 1.6, 'bounce', 1.5], ['bird', 2.4, 1, 1.6, 'bounce', 1.5]], 'Share your toast with some birds.'],
+  alienschool: ['👽', 'Blorp Academy', 'You go to alien school. You are the best at Blorp! Homework is due in 400 years.', 'space', [['alien', -1.6, 0, 1, 'bounce'], ['kid', 0, 0, 1], ['alien', 1.6, 0, 1, 'bounce']], 'Take the purple bus and have a seat.'],
+  moonbus:     ['🧀', 'Bus Driver', 'The driver pops out of the roof, and now YOU are driving. You park the bus on a planet made of cheese.', 'space', [['alienbus', 0, 3, 0.7, 'float', 1.4], ['cheese', -2, 0, 1, 'spin', 0.5], ['cheese', 2.3, 0, 0.7, 'spin', 0.4]], 'Never press a red button on a bus.'],
+  cloud:       ['☁️', 'Stuck on a Cloud', 'You land on a cloud. It is soft up here. Your bike is on a different cloud.', 'day', [['cloud', -1.4, 0, 0.8, 'float', 0.4], ['kid', -1.4, 0, 0.9, 'float', 1], ['cloud', 1.9, 1, 0.8, 'float', 0.7], ['bike', 1.9, 1, 0.9, 'float', 1.4]], 'Ramps are for bikes.'],
+  circus:      ['🎪', 'Wheelie Star', 'You wheelie for 6 miles, right into a circus. The crowd goes wild. A clown gives you his job.', 'day', [['tent', 0, 6, 1], ['clown', 1.5, 0, 1, 'bounce'], ['kid', -1.2, 0, 1, 'bounce']], 'Jump around on your bike.'],
+  brainfreeze: ['🥶', 'Brain Freeze', 'You are frozen solid. They put you in the school yard as a snowman. Technically, you made it to school!', 'day', [['snowman', 0, 0, 1, 'shake']], 'Eat too much ice cream.'],
+  boss:        ['🍦', 'Ice Cream Boss', 'You are hired! By lunch you own the truck. You drive it to school and everyone cheers.', 'day', [['truck', 1.5, 4, 0.8, 'shake'], ['kid', -1.4, 0, 1, 'bounce'], ['cone', 0.2, 0, 1.6, 'spin', 0.6]], 'The ice cream truck has a spare hat.'],
+  smartdog:    ['🎓', 'Smart Dog', 'The dog does not eat your homework. It FIXES it. The dog gets an A+ and goes to college.', 'hall', [['dog', 0, 0, 1.7, 'bounce'], ['trophy', 1.9, 0, 0.9]], 'A dog wants your homework.'],
+  wizard:      ['🐸', 'That Was a Wand', 'That stick was a wizard\'s magic wand. The dog waves it, and now you are a frog. Ribbit.', 'park', [['frog', -1, 0, 1.4, 'bounce'], ['dog', 1.3, 0, 1.3], ['star', 0.2, 0, 0.3, 'spin', 2]], 'Find a stick in the park, then play fetch.'],
+  duck:        ['🦆', 'Friend of the Duck', 'The Duck King makes you a knight. You must guard the pond forever. The hat is pretty cool.', 'park', [['kid', -1.2, 0, 1], ['crown', -1.2, 0, 0.8, 'float', 1.85], ['duck', 1, 0, 2, 'bounce']], 'Bow down low to a king.'],
+  dig:         ['🦖', 'Dig, Dig, Dig', 'You dig too deep and wake up a T-Rex. He is late for school too. You ride him there.', 'park', [['trex', 0.5, 1.5, 1, 'run'], ['kid', 0.5, 2, 0.6, 'run', 2.6]], 'Use the shovel in the park.'],
+  locker:      ['🌀', 'Locker World', 'The locker has no back wall. You fall into a world where kids teach and grown-ups have homework.', 'space', [['kid', 0, 0, 1.2], ['teacher', -2, 0, 0.7, 'shake'], ['principal', 2, 0, 0.7, 'shake']], 'One school locker is not like the others.'],
+  teacher:     ['🥸', 'The New Teacher', '"There you are!" says the principal. "The new teacher!" You give everyone recess until 3:00.', 'hall', [['stachekid', 0, 0, 1.1, 'bounce'], ['principal', 2, 0.6, 1]], 'Find a good disguise at school.'],
+  tiny:        ['🖍️', 'Wrong Room', 'Oops, this is preschool. You get a snack, a nap and a sticker. You are never leaving.', 'home', [['kid', 0, 0, 1.1], ['pjkid', -1.7, 0, 0.55, 'bounce'], ['pjkid', 1.7, 0, 0.55, 'bounce'], ['pjkid', 2.7, 0.6, 0.55, 'bounce']], 'Try the rainbow door at school.'],
+  dance:       ['🕺', 'Dance Machine', 'You do the worm. The teachers go crazy. Math class is now Dance class.', 'hall', [['kid', 0, 0, 1, 'dance'], ['teacher', -1.8, 0.5, 1, 'dance'], ['principal', 1.8, 0.5, 1, 'dance'], ['disco', 0, 0.5, 0.5, 'spin', 3]], 'Find the tiny door in the dark. Then jump to the beat.'],
+  donut:       ['🍩', 'The Donut Secret', 'You ate the principal\'s donut. Sirens go off. You run away with jelly on your face. Worth it.', 'day', [['kid', -1.6, 0, 1, 'run'], ['donut', 0.2, 0, 1.2, 'spin', 1.2], ['principal', 2, 1, 1, 'run']], 'Find the tiny door in the dark. Then get snacky.'],
+  potato:      ['🥔', 'Couch Potato', 'You watched so many cartoons that you turned into a potato. A potato cannot go to school. A potato cannot even walk.', 'home', [['potato', -0.9, 0, 1.3, 'bounce'], ['tv', 1.5, 0, 1.5]], 'Just one more cartoon. And one more. And one more...'],
+  boing:       ['🛏️', 'BOING!', 'You bounce through the roof, over the town and right into your chair at school. The judges give you a 10!', 'day', [['bed', 0, 1, 0.7], ['pjkid', 0, 0.8, 1, 'float', 1.3], ['star', -2, 0, 0.6, 'spin', 1.8], ['star', 2, 0, 0.6, 'spin', 1.8]], 'Beds are not for jumping. Or ARE they?'],
+  penguin:     ['🐧', 'Penguin Party', 'So THAT is who was making all the noise. The penguins pull you in and shut the door. It is a very cool party.', 'ice', [['kid', 0, 0, 1, 'dance'], ['penguin', -1.5, 0, 1, 'dance'], ['penguin', 1.5, 0, 1, 'dance'], ['penguin', -2.7, 0.8, 1, 'dance'], ['penguin', 2.7, 0.8, 1, 'dance']], 'Who is making that noise in the fridge?'],
+  bears:       ['🐻', 'Wrong House', 'A family of bears lives here. "You are late for dinner!" says Mama Bear. You live here now. Do not argue.', 'home', [['bear', -1.6, 0, 1.2, 'bounce'], ['kid', 0, 0, 0.9], ['bear', 1.6, 0, 1.4, 'bounce'], ['soup', 0, -1.2, 0.5]], 'Ding dong! Try the pink house.'],
+  gator:       ['🐊', 'The Gator Express', 'You fall in and land on an alligator. She drives you to school through the pipes. You pop out of a toilet. Ta-da!', 'hall', [['gator', -1.2, 0, 1, 'bounce'], ['toilet', 1.6, 0, 1.2], ['kid', 1.6, 0.1, 0.8, 'bounce', 0.6]], 'One spot on the street is wobbly. Jump on it!'],
+  fish:        ['🐟', 'School of Fish', 'You found a school! It is a school of FISH. They all swim left. You swim left too. You get an A in swimming left.', 'sea', [['kid', 0, 0, 1, 'float', 0.6], ['fish', -1.6, 0, 1, 'float', 1.6], ['fish', 1.6, 0, 1, 'float', 1.2], ['fish', -2.3, 0.8, 0.8, 'float', 0.6], ['fish', 2.5, 0.8, 0.8, 'float', 2]], 'Walk into the middle of the pond.'],
+  submarine:   ['🚲', 'Bike-Marine', 'Glub glub! Your bike works underwater. You ride along the bottom of the sea and find a treasure. It is a lunch box.', 'sea', [['bike', -0.8, 0, 1.2, 'float', 0.3], ['kid', -0.8, 0, 0.9, 'float', 0.8], ['lunchbox', 1.5, 0, 1.3, 'spin', 0.3], ['fish', 2.3, 0.6, 0.8, 'float', 1.7]], 'Bikes cannot swim. Check to be sure.'],
+  statue:      ['🗿', 'Famous Statue', 'You stood so still that everybody thinks you are a statue. People take pictures. A bird lives on your head now.', 'park', [['stonekid', 0, 0, 1, '', 0.4], ['stand', 0, 0, 1], ['bird', 0, 0, 1.3, 'bounce', 2.2]], 'Get up on the stone stand in the park. Then do not move!'],
+  yesterday:   ['⏪', 'Hello, Yesterday', 'You swing all the way around and land in YESTERDAY. You are not late. You are one whole day early!', 'space', [['kid', -1.4, 0, 1, 'dance'], ['alarm', 1.5, 0, 4, 'shake', 0.4]], 'Swing higher. Higher! HIGHER!'],
+  noschool:    ['📢', 'No School Today', '"SCHOOL IS CLOSED," you say in a deep voice. "GO GET PIZZA." Everybody runs out. The principal runs the fastest.', 'day', [['principal', -2, -0.4, 1, 'run'], ['kid', 0, 0, 1, 'run'], ['teacher', 1.8, 0.4, 1, 'run']], 'There is a microphone at school. Say something!'],
+  boringparty: ['🖊️', 'Party Pooper', 'You brought HOMEWORK to a PARTY? The music stops. All the teachers take out red pens. You made it boring.', 'lounge', [['kid', 0, -0.3, 1], ['teacher', -1.8, 0.3, 1], ['principal', 1.8, 0.3, 1], ['homework', 0, -0.8, 2.5, 'spin', 0.1]], 'Never, ever bring homework to the teachers\' party.'],
+  chef:        ['🍞', 'Toast of the Town', 'The Duck King takes one bite and cries. It is the best toast ever. You are his Royal Toast Chef forever.', 'park', [['baker', -1.2, 0, 1, 'bounce'], ['duck', 1.2, 0, 2, 'bounce'], ['toast', 0, -0.8, 3, 'spin', 0.3]], 'A king needs breakfast too.'],
+  monsterschool: ['👹', 'Monster School', 'Now the clock is beeping in its tummy. "OH NO! ME LATE FOR SCHOOL!" You go too. For show and tell, the monster brings YOU.', 'dark', [['monster', -1.4, 0.5, 1, 'shake'], ['kid', 0.4, 0, 1], ['monster', 2, 0.6, 0.7, 'bounce']], 'Someone under your bed needs to wake up.'],
+  newprincipal: ['👔', 'Principal YOU', 'The principal smells the sock and falls over. Somebody has to be in charge now. First rule: nobody is ever late!', 'hall', [['bosskid', -0.9, 0, 1, 'bounce'], ['principal', 1.6, 0, 1, 'faint'], ['sock', 0.4, -0.5, 1.6]], 'Be late, then give the principal something stinky.'],
+  fashion:     ['👗', 'Space Fashion Star', 'The alien puts the sock on its head. Now everyone in space wants one! You are the most famous sock seller in the galaxy.', 'space', [['alien', -1.6, 0, 1, 'dance'], ['sock', -0.6, -0.6, 1.8, 'spin'], ['kid', 0.3, 0, 1], ['alien', 1.8, 0, 1, 'dance']], 'Somebody on the purple bus would love a stinky sock.'],
+  toastzilla:  ['🦖', 'Toastzilla', 'The toast drinks the green milk and grows as big as a house. It stomps to school. Everybody runs. You bring the jam.', 'day', [['toastman', 0.3, 1.5, 1.5, 'shake'], ['minischool', -2.2, 0, 0.8], ['kid', 2.4, 0, 0.8, 'run']], 'Dunk your breakfast in something green.'],
+  watchdog:    ['⌚', 'Watch Dog', 'Get it? He has a clock, so he is a WATCH dog. He barks at 8:00 every day. You are never late again!', 'day', [['dog', -0.9, 0, 1.6, 'bounce'], ['alarm', 1.2, 0, 3.5, 'shake']], 'A dog who can tell time? Give him a clock.'],
+  earlybird:   ['🐛', 'The Early Birds', 'Now the birds wake up at 4:00. So does everybody else. The worms are very upset with you.', 'day', [['alarm', 0, 0, 3.5, 'shake'], ['bird', -1.6, 0, 2, 'bounce'], ['bird', 1.6, 0, 2, 'bounce'], ['bird', 0, 0.6, 2, 'bounce', 2]], 'The birds need help waking up on time.'],
+  toasttree:   ['🌳', 'The Toast Tree', 'You plant your toast. A giant toast tree grows! You sit under it and wait for a butter bird.', 'park', [['toasttree', 0.6, 1.5, 0.8], ['kid', -1.5, 0, 1, 'bounce']], 'Toast is made of plants. So plant it.'],
+  spaceduck:   ['📡', 'Duck Phones Home', 'He puts on the alien hat. "QUACK. BLORP." A tiny spaceship lands. All ducks are from space. Now you know.', 'space', [['duck', 0.8, 0, 2, 'float', 0.5], ['antenna', 0.8, -0.3, 1.6, 'float', 1.85], ['kid', -1.4, 0, 1]], 'The Duck King wants a hat from far, far away.'],
+  mountain:    ['📚', 'Homework Mountain', '"You did your homework? WOW! Here is some more!" says the principal. It takes 3 days to climb it.', 'hall', [['papers', 0.6, 0.8, 1], ['kid', 0.6, 0.8, 0.8, 'bounce', 1.85], ['principal', -1.9, 0, 1, 'bounce']], 'Be late, but show the principal that you did your work.'],
+  timefix:     ['⏰', 'You Broke Time', 'You turn the clock back to 8:00. "Oh! You are EARLY!" says the principal. Now it is always 8:00. Forever.', 'space', [['alarm', -2, 0.4, 3, 'spin', 0.5], ['alarm', 2, 0.4, 3, 'spin', 1.2], ['kid', -0.6, 0, 1], ['principal', 0.7, 0, 1]], 'Be late. Then show the principal what time it REALLY is.'],
+  sweater:     ['🧶', 'The Sock Sweater', 'Grandma loves socks! She knits you a sweater that is ten feet wide. You do not fit through the school door.', 'home', [['sweaterkid', -0.9, 0, 1.1], ['grandma', 1.4, 0, 1, 'bounce'], ['sock', 0.4, -0.7, 1.4]], 'Grandma can knit. She just needs something stinky.'],
+  scoop:       ['🥄', 'The Biggest Scoop', 'You eat ice cream with a SHOVEL. You win a world record and a very bad tummy ache.', 'day', [['cone', 0.9, 0, 3.4], ['kid', -1.1, 0, 1, 'bounce'], ['trophy', -2.4, 0, 0.8, 'spin']], 'That ice cream needs a bigger spoon.'],
+  map:         ['🗺️', 'The Treasure Map', 'The aliens think your math homework is a treasure map. They follow it. It WORKS. Now you like math!', 'space', [['alien', -2, 0, 1, 'bounce'], ['kid', -0.7, 0, 1, 'bounce'], ['chest', 1.3, 0, 1.2]], 'Aliens have never seen homework.'],
+  newkid:      ['🛰️', 'The New Kid', '"Class, this is our new friend from Mars," says the teacher. Everybody wants to sit next to you. "Blorp," you say.', 'hall', [['kid', 0, 0, 1], ['antenna', 0, 0, 1.5, '', 1.52], ['pjkid', -1.8, 0.3, 0.9, 'bounce'], ['teacher', 1.8, 0.3, 1]], 'Wear a space hat to class.'],
+  pinata:      ['🍬', 'Disco Pinata', 'WHACK! The disco ball is full of candy. The teachers forget all about school. You are their favorite.', 'lounge', [['disco', 0, 0.4, 0.6, 'spin', 2.6], ['candy', 0, -0.4, 1.3], ['teacher', -1.7, 0, 1, 'dance'], ['kid', 1.6, 0, 1, 'dance']], 'Something round and shiny at the party needs a WHACK.'],
+  pizza:       ['🍕', '500 Pizzas', 'You try to call school, but you dial the wrong number. You just ordered 500 pizzas. Your house is full. Best day ever.', 'home', [['pizza', 0.8, 0, 1.5], ['pizza', 0.8, 0, 1.5, '', 0.28], ['pizza', 0.8, 0, 1.5, '', 0.56], ['pizza', 0.8, 0, 1.5, '', 0.84], ['kid', -1.3, 0, 1, 'bounce']], 'Call school and say you are sick. What was the number?'],
+  balloons:    ['🎈', 'Up, Up and Away', 'You took too many balloons. There goes the park. There goes the town. Hello, airplane!', 'day', [['kid', 0, 0, 0.9, 'float', 0.2], ['balloons', 0.35, 0, 0.8, 'float', 1.1], ['cloud', -2.4, 1, 0.5, 'float', 1.2], ['cloud', 2.6, 1, 0.5, 'float', 0.6]], 'One balloon is fun. Five balloons are a LOT of fun.'],
+  mailed:      ['📮', 'Special Delivery', 'You mail yourself to school. You forgot the stamp. You wake up in a box at the North Pole.', 'ice', [['mailbox', -1.9, 0, 1], ['parcel', 0.6, 0, 1.3, 'shake'], ['kid', 0.6, 0.2, 0.9, '', 0.45], ['penguin', 2.3, 0, 1, 'bounce']], 'You could WALK to school. Or you could be mail.'],
+  geyser:      ['🌊', 'Water Ride', 'FWOOOOSH! The water shoots you all the way to school. You land in the soup in the lunch room. Splash!', 'hall', [['hydrant', -1.6, 0, 1.4, 'shake'], ['soup', 1.1, 0, 1.7], ['kid', 1.1, 0.1, 0.9, 'bounce', 0.7]], 'There is a red thing by the street. Twist, twist, twist.'],
+  squirrel:    ['🐿️', 'Squirrel President', 'You climb so high that you meet the squirrels. They vote. You win! Your first law: free nuts for everybody.', 'park', [['kid', 0, 0.2, 1, 'bounce'], ['squirrel', -1.4, 0, 1.3, 'bounce'], ['squirrel', 1.4, 0, 1.3, 'bounce'], ['squirrel', -2.5, 0.8, 1.3, 'bounce'], ['squirrel', 2.5, 0.8, 1.3, 'bounce']], 'One tree in the park is good for climbing.'],
+  slide:       ['🧼', 'Slippery When Wet', 'WHOOOOA! You slide down the hall, past class, out the back door and into the sea. Surf\'s up!', 'sea', [['kid', -0.4, 0, 1, 'run'], ['wetsign', 1.4, 0, 1.1, 'shake'], ['fish', -2, 0.4, 1, 'float', 1.4]], 'There is a puddle at school. The yellow sign is there for a reason.'],
+  kangaroo:    ['🦘', 'Space Kangaroo', 'The aliens have never seen jumping before. They put you in the space zoo. You get snacks and your own tree.', 'space', [['kid', 0, 0, 1, 'bounce'], ['tree', 1.8, 1.5, 0.5], ['alien', -1.6, 0, 1, 'bounce'], ['alien', 2.7, 0, 1, 'bounce']], 'Aliens do not know how to jump. Show them!'],
+  bunnies:     ['🐰', 'Dust Bunny Farm', 'You pet one dust bunny. Now there are 6,000. They follow you to school. Everybody sneezes.', 'dark', [['kid', 0, 0.3, 1], ['bunny', -1.1, -0.2, 1.3, 'bounce'], ['bunny', 1.1, -0.2, 1.3, 'bounce'], ['bunny', -2.1, 0.4, 1.3, 'bounce'], ['bunny', 2.1, 0.4, 1.3, 'bounce'], ['bunny', 0, -1, 1.3, 'bounce']], 'Something under your bed is gray, fluffy and wants to be petted.'],
+  gooddog:     ['🦴', 'Who Is a Good Dog?', 'You get down low like a dog. The dog is so happy! He takes YOU for a walk. You get a bone.', 'park', [['dog', -1, 0, 1.6, 'bounce'], ['kid', 0.9, 0, 0.8, 'bounce'], ['bone', 0, -0.9, 1.4, 'spin', 0.2]], 'Get down low next to the dog.'],
+  coffee:      ['☕', 'Teacher Juice', 'BZZZZZZZ! You run around the world 9 times. You are back before you left. There are two of you now.', 'day', [['kid', -1.3, 0, 1, 'shake'], ['kid', 1.3, 0, 1, 'shake'], ['mug', 0, -0.5, 2.5]], 'What do the teachers drink at their party?'],
+  snail:       ['🐌', 'Slow and Steady', 'You ride a snail to school. You get there 9 years later, just in time for college!', 'park', [['snail', 0, 0, 1.7, 'float'], ['kid', 0, 0.1, 0.8, 'float', 1.25]], 'The slowest ride in the park.'],
+  sandcastle:  ['🏰', 'Castle Life', 'Your sand castle got so big that you moved in. You are the queen, the king and the plumber.', 'park', [['castle', 0.5, 1, 1.7], ['kid', -1.8, 0, 1, 'bounce'], ['crown', -1.8, 0, 0.9, 'float', 1.95]], 'Keep building in the sand.'],
+  slamdunk:    ['🏀', 'Nothing But Net', 'SWISH! A coach saw that! You join the big team today. You are the shortest player ever. You never miss.', 'day', [['hoop', 1.3, 0.5, 0.85], ['kid', -0.8, 0, 1, 'bounce'], ['trophy', -2.2, 0, 0.9, 'spin']], 'There is a hoop by the school. Throw something in!'],
+};
+const SECRET = 'golden';   // this one only opens when you have found every other ending
+ENDINGS[SECRET] = ['🏆', 'Master of Being Late', 'Everyone is here: Gary, the Duck King, Grandma, the aliens and the sock monster. "You\'re late!" they yell. "SURPRISE PARTY!"', 'space',
+  [['kid', 0, -1, 1, 'dance'], ['raccoon', -1.4, -0.6, 1, 'dance'], ['duck', 1.3, -0.6, 1.2, 'dance'], ['grandma', -2.6, 0.5, 1, 'dance'], ['alien', 2.4, 0.5, 1, 'dance'], ['monster', 0, 2.5, 1.1, 'dance'], ['trophy', 1, 1.8, 0.8, 'spin', 2.4]], 'Find every other ending first. Then look around your bedroom.'];
+
+/* ===== CATEGORIES: where each ending happens. Every ending goes in one list ===== */
+const PLACES = {
+  '🏠 Home': 'future lava soup sweater potato boing twin gary ball giant burp toastzilla penguin pizza backtobed golden',
+  '🌳 Outside': 'trash cloud circus submarine bears mailed geyser gator smartdog wizard watchdog gooddog seagulls earlybird brainfreeze boss scoop duck chef spaceduck fish statue balloons squirrel yesterday snail sandcastle dig toasttree',
+  '🏫 School': 'ontime early pajamas newkid run truth aliens newprincipal mountain timefix saturday slamdunk noschool teacher locker tiny slide',
+  '🤫 Secret places': 'sockking monsterschool bunnies dance donut coffee boringparty pinata alienschool moonbus kangaroo fashion map',
+};
+for (const place in PLACES) PLACES[place] = PLACES[place].split(' ');
+
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const mix = (a, b, t) => a + (b - a) * t;
+const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+
+/* ===== 3D MATH ===== */
+// Makes the numbers that move, turn (yaw, pitch, roll) and stretch a shape
+function place(x, y, z, yaw = 0, pitch = 0, roll = 0, sx = 1, sy = sx, sz = sx) {
+  const a = Math.cos(yaw), b = Math.sin(yaw), c = Math.cos(pitch), d = Math.sin(pitch), e = Math.cos(roll), f = Math.sin(roll);
+  return [(a * e + b * d * f) * sx, c * f * sx, (-b * e + a * d * f) * sx, 0,
+    (-a * f + b * d * e) * sy, c * e * sy, (b * f + a * d * e) * sy, 0,
+    b * c * sz, -d * sz, a * c * sz, 0, x, y, z, 1];
+}
+const lens = (angle, wide, near, far) => { const f = 1 / Math.tan(angle / 2); return [f / wide, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, 2 * far * near / (near - far), 0]; };
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const unit = a => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+
+/* ===== DRAWING ===== */
+const canvas = $('view');
+const gl = canvas.getContext('webgl', { antialias: true });
+if (!gl) { $('menu').innerHTML = '<p>Sorry, this browser cannot draw 3D games.</p>'; throw new Error('WebGL is not available'); }
+
+function program(vertex, fragment) {
+  const p = gl.createProgram();
+  for (const [type, code] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, code); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    gl.attachShader(p, s);
+  }
+  ['aPos', 'aNormal', 'aColor'].forEach((name, i) => gl.bindAttribLocation(p, i, name));
+  gl.linkProgram(p);
+  const spots = {};
+  for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) - 1; i >= 0; i--) { const n = gl.getActiveUniform(p, i).name; spots[n] = gl.getUniformLocation(p, n); }
+  return { p, u: spots };
+}
+const solid = program(`
+  attribute vec3 aPos; attribute vec3 aNormal; attribute vec3 aColor;
+  uniform mat4 uModel, uView, uLens;
+  varying vec3 vNormal, vColor, vWorld; varying float vFar;
+  void main() {
+    vec4 w = uModel * vec4(aPos, 1.0), v = uView * w;
+    vWorld = w.xyz; vNormal = mat3(uModel) * aNormal; vColor = aColor; vFar = length(v.xyz);
+    gl_Position = uLens * v;
+  }`, `
+  precision highp float;
+  varying vec3 vNormal, vColor, vWorld; varying float vFar;
+  uniform vec3 uFog, uEye; uniform float uAlpha;
+  void main() {
+    vec3 n = normalize(vNormal), color = vColor;
+    // Colors that start with * are stored 2 brighter. They glow, so they skip the shadows
+    float glow = step(1.5, color.r); color -= glow * 2.0;
+    float sun = max(dot(n, normalize(vec3(0.45, 0.8, -0.35))), 0.0);
+    float edge = pow(1.0 - abs(dot(n, normalize(uEye - vWorld))), 3.0);
+    vec3 lit = color * (0.68 + 0.08 * n.y + 0.36 * sun) + edge * 0.05;
+    color = mix(lit, color, glow);
+    color = mix(color, uFog, smoothstep(45.0, 170.0, vFar) * 0.6);
+    gl_FragColor = vec4(color, uAlpha);
+  }`);
+const space = program(`
+  attribute vec3 aPos; varying vec2 vAt; void main() { vAt = aPos.xy; gl_Position = vec4(aPos.xy, 0.9999, 1.0); }`, `
+  precision highp float;
+  varying vec2 vAt; uniform vec3 uRight, uUp, uForward, uHigh, uLow; uniform vec2 uSize; uniform float uStars;
+  float hash(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
+  void main() {
+    vec3 d = normalize(uForward + uRight * vAt.x * uSize.x + uUp * vAt.y * uSize.y);
+    vec3 color = mix(uLow, uHigh, smoothstep(-0.25, 0.6, d.y));
+    float cloud = sin(d.x * 5.0 + sin(d.y * 7.0) * 1.5) * sin(d.z * 6.0 + sin(d.x * 4.0) * 2.0);
+    color += uLow * max(cloud, 0.0) * 0.12 * uStars;
+    vec3 q = d * 55.0, cell = floor(q); float h = hash(cell);
+    if (h > 0.93 && uStars > 0.5) color += smoothstep(0.32, 0.0, length(fract(q) - 0.5)) * (h - 0.9) * 10.0 * smoothstep(-0.15, 0.3, d.y);
+    gl_FragColor = vec4(color, 1.0);
+  }`);
+
+/* ===== SHAPES: every shape is made of triangles ===== */
+// Fills a grid of points and joins them up. at(u, v) gives [position, normal]
+function sheet(us, vs, at) {
+  const out = [];
+  for (let i = 0; i < us; i++) for (let j = 0; j < vs; j++) {
+    const a = at(i / us, j / vs), b = at((i + 1) / us, j / vs), c = at((i + 1) / us, (j + 1) / vs), d = at(i / us, (j + 1) / vs);
+    out.push(a, b, c, a, c, d);
+  }
+  return out;
+}
+const TURN = Math.PI * 2;
+const ball = sheet(18, 12, (u, v) => { const p = [Math.sin(v * Math.PI) * Math.cos(u * TURN), Math.cos(v * Math.PI), Math.sin(v * Math.PI) * Math.sin(u * TURN)]; return [p, p]; });
+function tube(top, sides = 18) {   // top: how wide the top is. 1 is a can, 0 is a cone
+  const side = sheet(sides, 1, (u, v) => { const c = Math.cos(u * TURN), s = Math.sin(u * TURN), r = v ? 1 : top; return [[c * r, 1 - v * 2, s * r], unit([c, (1 - top) / 2, s])]; });
+  const lid = (y, r) => sheet(sides, 1, (u, v) => [[Math.cos(u * TURN) * r * v, y, Math.sin(u * TURN) * r * v], [0, y, 0]]);
+  return [...side, ...lid(1, top), ...lid(-1, 1)];
+}
+const can = tube(1), cone = tube(0), cup = tube(0.7), spike4 = tube(0.15, 5);
+const box = [];
+for (const [n, a, b] of [[[1, 0, 0], 1, 2], [[-1, 0, 0], 1, 2], [[0, 1, 0], 0, 2], [[0, -1, 0], 0, 2], [[0, 0, 1], 0, 1], [[0, 0, -1], 0, 1]])
+  box.push(...sheet(1, 1, (u, v) => { const p = [...n]; p[a] = u * 2 - 1; p[b] = v * 2 - 1; return [p, n]; }));
+const ringShape = fat => sheet(22, 10, (u, v) => { const c = Math.cos(u * TURN), s = Math.sin(u * TURN), a = Math.cos(v * TURN), b = Math.sin(v * TURN); return [[c * (1 + a * fat), b * fat, s * (1 + a * fat)], [c * a, b, s * a]]; });
+const donutShape = ringShape(0.42), hoop = ringShape(0.13);
+
+function hex(color) {
+  const glow = color[0] === '*' ? 2 : 0, n = parseInt(color.slice(-6), 16);
+  return [(n >> 16) / 255 + glow, (n >> 8 & 255) / 255 + glow, (n & 255) / 255 + glow];
+}
+// Sticks many shapes together into one model. Each part: [shape, color, [x, y, z], [wide, tall, deep], [yaw, pitch, roll]]
+function model(...parts) {
+  const data = [];
+  for (const [shape, color, at, size, turn = [0, 0, 0]] of parts) {
+    const s = typeof size === 'number' ? [size, size, size] : size, c = hex(color);
+    const m = place(...at, ...turn), go = (p, w) => [0, 1, 2].map(i => m[i] * p[0] + m[4 + i] * p[1] + m[8 + i] * p[2] + m[12 + i] * w);
+    for (const [p, n] of shape) data.push(...go([p[0] * s[0], p[1] * s[1], p[2] * s[2]], 1), ...unit(go([n[0] / s[0], n[1] / s[1], n[2] / s[2]], 0)), ...c);
+  }
+  const buffer = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+  return { buffer, count: data.length / 9 };
+}
+const both = f => [f(-1), f(1)];   // makes a left one and a right one
+const eyes = (x, y, z, size, color = '#ffffff') => both(s => [ball, color, [x * s, y, z], size]).concat(both(s => [ball, '#111111', [x * s * 0.92, y - size * 0.1, z + size * 0.72], size * 0.5]));
+const brows = (x, y, z, w, color = '#2a1410') => both(s => [box, color, [x * s, y, z], [w, w * 0.24, w * 0.3], [0, 0, 0.45 * s]]);
+/* ===== MODELS: everyone faces forward ===== */
+const flat = { dark: model([can, '#000000', [0, 0, 0], [1, 0.005, 1]]) };
+const pyramid = tube(0, 4);
+const human = (skin, hair, shirt, pants, extra = [], shoes = '#24303a') => [
+  ...both(s => [can, pants, [0.13 * s, 0.35, 0], [0.11, 0.33, 0.11]]), ...both(s => [ball, shoes, [0.13 * s, 0.07, 0.06], [0.12, 0.08, 0.19]]),
+  [can, shirt, [0, 0.9, 0], [0.27, 0.27, 0.19]], ...both(s => [ball, shirt, [0.29 * s, 1.08, 0], 0.11]),
+  ...both(s => [can, shirt, [0.38 * s, 0.88, 0.05], [0.075, 0.2, 0.075], [0, -0.25, 0.3 * s]]), ...both(s => [ball, skin, [0.45 * s, 0.67, 0.1], 0.09]),
+  [ball, skin, [0, 1.45, 0], [0.29, 0.31, 0.28]], [ball, hair, [0, 1.56, -0.07], [0.32, 0.27, 0.28]], ...eyes(0.11, 1.47, 0.23, 0.06), [ball, '#a32035', [0, 1.31, 0.245], [0.1, 0.04, 0.04]], ...extra];
+const pack = [[box, '#ffb020', [0, 0.92, -0.26], [0.2, 0.24, 0.1]]];
+const spots = [[-0.1, 0.8], [0.12, 0.95], [-0.05, 1.05], [0.14, 0.75]].map(([x, y]) => [ball, '#ffffff', [x, y, 0.175], [0.035, 0.035, 0.02]]);
+const kidBody = extra => human('#e0a878', '#3a2417', '#e8413c', '#2b4a8c', [...pack, ...extra], '#ffffff');
+const hats = [[can, '#ffffff', [0, 1.82, 0], [0.24, 0.12, 0.24]], [ball, '#ffffff', [0, 1.96, 0], [0.32, 0.14, 0.32]]];
+const cloudParts = (c = '#ffffff') => [[ball, c, [0, 0.4, 0], [1.1, 0.5, 0.8]], [ball, c, [-0.9, 0.3, 0], [0.7, 0.38, 0.6]], [ball, c, [0.9, 0.3, 0], [0.75, 0.4, 0.6]], [ball, c, [0.3, 0.7, 0], [0.6, 0.4, 0.5]]];
+const wheels = (x, z, r) => [-1, 1].flatMap(s => [-1, 1].map(t => [can, '#24303a', [x * s, r, z * t], [r, 0.12, r], [0, 0, Math.PI / 2]]));
+const busParts = (c, dark, under) => [[box, c, [0, 1.65, 0], [1.2, 1.15, 3.6]], [box, dark, [0, 1.15, 0], [1.23, 0.08, 3.62]], [box, '#bfeaff', [0, 1.95, 3.6], [0.95, 0.5, 0.03]],
+  ...[-2.6, -1.3, 0, 1.3, 2.6].map(z => [box, '#bfeaff', [0, 1.95, z], [1.23, 0.4, 0.48]]), ...both(s => [ball, '*fff2a0', [0.8 * s, 0.95, 3.6], 0.17]), ...under];
+const MODELS = {
+  kid: kidBody([]), stachekid: kidBody([...both(s => [ball, '#24140c', [0.08 * s, 1.36, 0.27], [0.11, 0.04, 0.05], [0, 0, 0.3 * s]])]),
+  pjkid: human('#e0a878', '#3a2417', '#8fc7ff', '#8fc7ff', spots, '#ff9ecb'),
+  ballkid: [[ball, '#e8413c', [0, 0, 0], 1], [ball, '#2b4a8c', [0, -0.12, 0], [1.01, 0.9, 1.01]], [ball, '#e0a878', [0, 0.75, 0.3], [0.42, 0.42, 0.42]], [ball, '#3a2417', [0, 0.95, 0.2], [0.4, 0.3, 0.4]], ...eyes(0.15, 0.85, 0.65, 0.09), ...both(s => [ball, '#ffffff', [0.4 * s, -0.95, 0.2], 0.17])],
+  grandma: human('#f0c0a0', '#e8e8f0', '#b36ad0', '#7a4a9a', [[cone, '#b36ad0', [0, 0.48, 0], [0.42, 0.42, 0.36]], [ball, '#e8e8f0', [0, 1.88, -0.08], 0.15], ...both(s => [hoop, '#ffd23f', [0.11 * s, 1.47, 0.29], 0.085, [0, Math.PI / 2, 0]])]),
+  teacher: human('#8a5a3c', '#1c1210', '#2fa87a', '#5a4a3a', [[ball, '#1c1210', [0, 1.55, -0.25], 0.2]]),
+  principal: human('#f0c49c', '#6a6a74', '#4a5268', '#343a4c', [[box, '#e23b2e', [0, 0.95, 0.19], [0.04, 0.18, 0.02]], ...brows(0.11, 1.59, 0.26, 0.07)]),
+  clown: human('#fff0e6', '#ff5a1a', '#ffd23f', '#3aa0ff', [[ball, '#ff2030', [0, 1.42, 0.3], 0.09], ...both(s => [ball, '#ff5a1a', [0.3 * s, 1.55, 0], 0.19])]),
+  baker: human('#e8b48c', '#5a3a20', '#ffffff', '#ff9ecb', hats),
+  raccoon: [[ball, '#7d828e', [0, 0.4, 0], [0.28, 0.36, 0.25]], [ball, '#c9ccd4', [0, 0.38, 0.12], [0.19, 0.26, 0.15]], [ball, '#8d929e', [0, 0.88, 0.04], [0.29, 0.24, 0.24]], [ball, '#24262e', [0, 0.9, 0.19], [0.24, 0.08, 0.1]], [ball, '#e8eaf0', [0, 0.8, 0.24], [0.11, 0.08, 0.13]], [ball, '#111111', [0, 0.83, 0.37], 0.035],
+    ...eyes(0.1, 0.92, 0.25, 0.05), ...both(s => [cone, '#5d626e', [0.2 * s, 1.12, 0], [0.09, 0.1, 0.06]]), ...both(s => [ball, '#24262e', [0.29 * s, 0.45, 0.12], [0.07, 0.17, 0.07]]), ...both(s => [ball, '#24262e', [0.14 * s, 0.06, 0.08], [0.1, 0.07, 0.16]]),
+    ...[0, 1, 2, 3, 4].map(i => [ball, i % 2 ? '#24262e' : '#8d929e', [0, 0.2 + i * 0.1, -0.28 - i * 0.09], 0.12])],
+  dog: [[ball, '#d99a4a', [0, 0.45, -0.1], [0.23, 0.23, 0.4]], [ball, '#e8b060', [0, 0.75, 0.3], [0.22, 0.21, 0.22]], [ball, '#fff0d8', [0, 0.68, 0.5], [0.12, 0.1, 0.14]], [ball, '#111111', [0, 0.74, 0.62], 0.05], [ball, '#ff6f8f', [0, 0.58, 0.55], [0.05, 0.08, 0.04]], ...eyes(0.1, 0.81, 0.45, 0.045),
+    ...both(s => [ball, '#a86a28', [0.21 * s, 0.75, 0.26], [0.06, 0.18, 0.1]]), ...[-1, 1].flatMap(s => [-0.35, 0.15].map(z => [can, '#d99a4a', [0.13 * s, 0.16, z], [0.06, 0.16, 0.06]])), [ball, '#e8b060', [0, 0.72, -0.5], [0.06, 0.2, 0.06], [0, -0.5, 0]], [can, '#e23b2e', [0, 0.6, 0.18], [0.17, 0.035, 0.17], [0, 0.7, 0]]],
+  duck: [[ball, '#fff6d8', [0, 0.25, -0.05], [0.22, 0.2, 0.3]], [ball, '#2c9a5a', [0, 0.55, 0.17], 0.15], [can, '#ffffff', [0, 0.42, 0.14], [0.1, 0.03, 0.1]], [ball, '#ff9a1a', [0, 0.51, 0.35], [0.08, 0.035, 0.12]], ...eyes(0.075, 0.6, 0.27, 0.032), ...both(s => [ball, '#d8c8a0', [0.2 * s, 0.28, -0.08], [0.05, 0.13, 0.22]]), ...both(s => [ball, '#ff9a1a', [0.09 * s, 0.03, 0.05], [0.07, 0.03, 0.11]]),
+    [can, '#ffd22e', [0, 0.71, 0.15], [0.09, 0.035, 0.09]], ...[0, 1, 2, 3, 4].map(i => [cone, '#ffd22e', [Math.cos(i * TURN / 5) * 0.075, 0.78, 0.15 + Math.sin(i * TURN / 5) * 0.075], [0.03, 0.06, 0.03]])],
+  bird: [[ball, '#ffffff', [0, 0.16, 0], [0.11, 0.1, 0.17]], [ball, '#ffffff', [0, 0.29, 0.12], 0.08], [cone, '#ff9a1a', [0, 0.28, 0.23], [0.03, 0.06, 0.03], [0, Math.PI / 2, 0]], ...eyes(0.04, 0.31, 0.17, 0.018), ...both(s => [ball, '#9aa4b4', [0.11 * s, 0.17, -0.03], [0.03, 0.07, 0.15]]), ...both(s => [can, '#ff9a1a', [0.04 * s, 0.04, 0], [0.012, 0.05, 0.012]])],
+  alien: [[cone, '#7a3fd1', [0, 0.5, 0], [0.34, 0.5, 0.34]], [ball, '#6cdf6c', [0, 1.2, 0], [0.38, 0.36, 0.33]], ...eyes(0.2, 1.24, 0.25, 0.09), [ball, '#ffffff', [0, 1.4, 0.25], 0.09], [ball, '#111111', [0, 1.4, 0.32], 0.045], [ball, '#2a6a2a', [0, 1.03, 0.3], [0.12, 0.03, 0.04]], ...both(s => [can, '#6cdf6c', [0.16 * s, 1.62, 0], [0.02, 0.14, 0.02], [0, 0, -0.3 * s]]), ...both(s => [ball, '*ffe14d', [0.21 * s, 1.78, 0], 0.06]), ...both(s => [ball, '#6cdf6c', [0.33 * s, 0.72, 0.1], [0.07, 0.2, 0.07], [0, 0, 0.6 * s]])],
+  monster: [[ball, '#8a4ad0', [0, 1.1, 0], [0.95, 1.1, 0.75]], [ball, '#b48af0', [0, 0.85, 0.35], [0.62, 0.72, 0.5]], [ball, '#3a1030', [0, 1.05, 0.72], [0.42, 0.2, 0.15]], ...[-0.24, -0.08, 0.08, 0.24].map(x => [cone, '#ffffff', [x, 1.16, 0.84], [0.06, 0.08, 0.05], [0, Math.PI, 0]]), ...eyes(0.3, 1.65, 0.58, 0.19), ...both(s => [cone, '#ffe08a', [0.45 * s, 2.2, 0], [0.13, 0.28, 0.13], [0, 0, -0.35 * s]]),
+    ...both(s => [ball, '#8a4ad0', [1 * s, 0.95, 0.2], [0.22, 0.55, 0.22], [0, 0, 0.5 * s]]), ...[['#e23b2e', -0.6, 0.5], ['#3aa0ff', 0.6, 0.45], ['#5cc22e', 0.1, 0.25]].map(([c, x, y]) => [ball, c, [x, y, 0.62], [0.12, 0.24, 0.1], [0, 0, x]])],
+  robot: human('#aeb8cc', '#7a86a0', '#5a86d0', '#7a86a0', [[box, '#c4cede', [0, 1.45, 0.02], [0.3, 0.27, 0.27]], ...both(s => [ball, '*40f0ff', [0.12 * s, 1.5, 0.29], 0.06]), [box, '#24303a', [0, 1.32, 0.29], [0.15, 0.03, 0.02]], [can, '#7a86a0', [0, 1.8, 0], [0.02, 0.12, 0.02]], [ball, '*ff4040', [0, 1.95, 0], 0.06]]),
+  trex: [[ball, '#4a9a4a', [0, 1.5, 0], [0.65, 0.8, 0.9]], [ball, '#4a9a4a', [0, 2.6, 0.7], [0.42, 0.42, 0.7]], [ball, '#a8d890', [0, 1.4, 0.3], [0.45, 0.62, 0.68]], ...eyes(0.27, 2.85, 0.85, 0.11), [box, '#ffffff', [0, 2.4, 1.05], [0.28, 0.05, 0.26]], ...both(s => [ball, '#4a9a4a', [0.42 * s, 0.6, 0], [0.24, 0.6, 0.3]]), ...both(s => [ball, '#3a803a', [0.42 * s, 0.1, 0.25], [0.22, 0.12, 0.4]]), ...both(s => [ball, '#4a9a4a', [0.45 * s, 1.75, 0.8], [0.08, 0.08, 0.24]]), [cone, '#4a9a4a', [0, 1.2, -1.4], [0.4, 0.9, 0.4], [0, -1.8, 0]]],
+  frog: [[ball, '#5cc22e', [0, 0.35, 0], [0.42, 0.33, 0.42]], [ball, '#b6f08a', [0, 0.27, 0.13], [0.3, 0.23, 0.32]], ...both(s => [ball, '#5cc22e', [0.2 * s, 0.68, 0.12], 0.14]), ...eyes(0.2, 0.7, 0.2, 0.09), [ball, '#2a6a1a', [0, 0.42, 0.38], [0.2, 0.025, 0.05]], ...both(s => [ball, '#4aa824', [0.4 * s, 0.13, 0.12], [0.15, 0.13, 0.3]])],
+  snowman: [[ball, '#e4f6ff', [0, 0.55, 0], 0.6], [ball, '#e4f6ff', [0, 1.35, 0], 0.42], [ball, '#e4f6ff', [0, 1.95, 0], 0.3], [cone, '#ff8a1a', [0, 1.95, 0.42], [0.05, 0.16, 0.05], [0, Math.PI / 2, 0]], ...eyes(0.11, 2.05, 0.23, 0.055), ...[1.2, 1.35, 1.5].map(y => [ball, '#24303a', [0, y, 0.41], 0.04]), [ball, '#3a2417', [0, 2.12, -0.06], [0.31, 0.2, 0.28]], [box, '#ffb020', [0, 1.35, -0.44], [0.25, 0.28, 0.12]], [can, '#e8413c', [0, 1.68, 0], [0.3, 0.07, 0.3]]],
+  cricket: [[ball, '#4a8a2a', [0, 0.25, 0], [0.13, 0.13, 0.32]], [ball, '#5aa838', [0, 0.34, 0.32], 0.13], ...eyes(0.08, 0.4, 0.4, 0.04), ...both(s => [can, '#3a6a20', [0.2 * s, 0.3, -0.12], [0.025, 0.25, 0.025], [0, 0.6, 0.4 * s]]), ...both(s => [can, '#3a6a20', [0.08 * s, 0.6, 0.38], [0.01, 0.2, 0.01], [0, 0.4, -0.3 * s]])],
+  sign: [[can, '#8a5a34', [0, 0.6, 0], [0.06, 0.6, 0.06]], [box, '#ffffff', [0, 1.35, 0], [0.62, 0.4, 0.04]], ...[1.53, 1.35, 1.17].map((y, i) => [box, i ? '#24303a' : '#e23b2e', [0, y, 0.045], [0.45 - i * 0.1, 0.045, 0.01]])],
+  bed: [[box, '#8a5a34', [0, 0.45, 0], [1, 0.12, 1.95]], [box, '#8a5a34', [0, 0.75, -1.95], [1.03, 0.75, 0.08]], [box, '#8a5a34', [0, 0.45, 1.95], [1.03, 0.45, 0.06]], [box, '#ffffff', [0, 0.65, 0], [0.95, 0.12, 1.85]], [box, '#3a7ad0', [0, 0.72, 0.55], [0.99, 0.12, 1.3]], [box, '#ffd23f', [0, 0.73, 0.3], [0.995, 0.115, 0.14]], [box, '#ffd23f', [0, 0.73, 1.1], [0.995, 0.115, 0.14]], [ball, '#ffffff', [0, 0.85, -1.45], [0.65, 0.15, 0.32]]],
+  soup: [[cup, '#e8413c', [0, 0.3, 0], [0.7, 0.3, 0.7], [0, Math.PI, 0]], [can, '#ffb040', [0, 0.58, 0], [0.64, 0.03, 0.64]], ...[[0.2, 0.1], [-0.25, 0.2], [0, -0.3]].map(([x, z]) => [ball, '#ff7a1a', [x, 0.62, z], 0.09])],
+  trophy: [[box, '#5a3a20', [0, 0.12, 0], [0.32, 0.12, 0.32]], [can, '#ffd22e', [0, 0.45, 0], [0.07, 0.25, 0.07]], [cup, '#ffd22e', [0, 0.95, 0], [0.42, 0.32, 0.42], [0, Math.PI, 0]], ...both(s => [hoop, '#ffd22e', [0.42 * s, 0.98, 0], 0.18, [0, Math.PI / 2, 0]])],
+  crown: [[can, '#ffd22e', [0, 0.08, 0], [0.24, 0.08, 0.24]], ...[0, 1, 2, 3, 4, 5].map(i => [cone, '#ffd22e', [Math.cos(i * TURN / 6) * 0.2, 0.24, Math.sin(i * TURN / 6) * 0.2], [0.07, 0.13, 0.07]])],
+  star: [0, 1, 2, 3, 4].map(i => [pyramid, '*ffd23f', [Math.sin(i * TURN / 5) * 0.4, Math.cos(i * TURN / 5) * 0.4, 0], [0.3, 0.42, 0.12], [0, 0, -i * TURN / 5]]).concat([[ball, '*ffd23f', [0, 0, 0], [0.32, 0.32, 0.12]]]),
+  cloud: cloudParts(), moon: [[ball, '#d8dce8', [0, 0, 0], 1], ...[[0.5, 0.4, 0.75], [-0.5, 0.1, 0.85], [0.1, -0.5, 0.85]].map(p => [ball, '#a8aec0', p, 0.2])],
+  cheese: [[ball, '#ffd23f', [0, 0, 0], 1], ...[[0.5, 0.5, 0.65], [-0.5, 0.3, 0.75], [0.1, -0.4, 0.85], [0.8, 0, -0.5], [-0.7, 0.4, -0.5]].map(p => [ball, '#d89a1a', p, 0.22])],
+  tent: [[can, '#ffffff', [0, 1.2, 0], [3, 1.2, 3]], [cone, '#e23b2e', [0, 3.5, 0], [3.4, 1.15, 3.4]], ...[...Array(8)].map((_, i) => [box, '#e23b2e', [Math.sin(i * TURN / 8) * 2.95, 1.2, Math.cos(i * TURN / 8) * 2.95], [0.5, 1.2, 0.1], [i * TURN / 8, 0, 0]]), [ball, '*ffd23f', [0, 4.7, 0], 0.2]],
+  tree: [[can, '#8a5a34', [0, 1, 0], [0.3, 1.1, 0.3]], [ball, '#3f9a3a', [0, 3, 0], [1.5, 1.3, 1.5]], [ball, '#56b84a', [0.6, 3.6, 0.3], 0.95], [ball, '#4aa840', [-0.7, 3.4, -0.2], 0.95]],
+  minischool: [[box, '#d8604a', [0, 0.3, 0], [0.7, 0.3, 0.35]], [pyramid, '#8a3a34', [0, 0.8, 0], [0.45, 0.22, 0.45]], ...[-0.45, 0.45].map(x => [box, '#bfeaff', [x, 0.35, 0.35], [0.12, 0.1, 0.02]]), [box, '#6b4226', [0, 0.2, 0.35], [0.1, 0.2, 0.02]]],
+  bus: busParts('#ffc21a', '#24303a', wheels(1.1, 2.2, 0.48)),
+  alienbus: busParts('#8a3fd8', '#4ae0a0', [[can, '#4ae0a0', [0, 0.4, 0], [1.9, 0.12, 4]], ...both(s => [ball, '*7af0ff', [0, 0.25, 2.2 * s], [0.7, 0.2, 0.7]]), ...both(s => [can, '#4ae0a0', [0.5 * s, 3.2, 2.5], [0.04, 0.4, 0.04]]), ...both(s => [ball, '*ffe14d', [0.5 * s, 3.65, 2.5], 0.15])]),
+  truck: [[box, '#ffffff', [0, 1.6, -0.5], [1.1, 1.2, 2.2]], [box, '#ff9ecb', [0, 0.95, -0.5], [1.13, 0.3, 2.23]], [box, '#ff9ecb', [0, 1.1, 2.3], [1.05, 0.7, 0.75]], [box, '#bfeaff', [0, 2, 1.9], [0.95, 0.4, 0.5]], ...wheels(1, 1.7, 0.42), [box, '#5a3a4a', [-1.1, 1.75, -0.3], [0.05, 0.5, 1.2]], [box, '#ffd23f', [-1.35, 1.2, -0.3], [0.3, 0.05, 1.3]], [box, '#e23b2e', [-1.4, 2.4, -0.3], [0.45, 0.04, 1.4], [0, 0, 0.3]], [cone, '#d99a55', [0, 3.3, -0.5], [0.4, 0.6, 0.4], [0, Math.PI, 0]], [ball, '#ff9ecb', [0, 4, -0.5], 0.48]],
+  bike: [...both(s => [hoop, '#24303a', [0, 0.36, 0.55 * s], [0.33, 0.33, 0.33], [0, 0, Math.PI / 2]]), [can, '#e23b2e', [0, 0.65, 0], [0.04, 0.5, 0.04], [0, Math.PI / 2, 0]], [can, '#e23b2e', [0, 0.65, 0.5], [0.035, 0.36, 0.035], [0, -0.2, 0]], [can, '#e23b2e', [0, 0.6, -0.35], [0.035, 0.32, 0.035], [0, 0.4, 0]], [can, '#24303a', [0, 1, 0.43], [0.03, 0.3, 0.03], [0, 0, Math.PI / 2]], [ball, '#24303a', [0, 0.92, -0.25], [0.1, 0.05, 0.18]]],
+  trashcan: [[cup, '#8d98a8', [0, 0.5, 0], [0.45, 0.5, 0.45], [0, Math.PI, 0]], [can, '#6d7888', [0, 1.03, 0], [0.49, 0.05, 0.49]], [ball, '#6d7888', [0, 1.12, 0], 0.1], ...[0, 1, 2].map(i => [pyramid, '#e23b2e', [Math.cos(i * TURN / 3) * 0.45, 0.25, Math.sin(i * TURN / 3) * 0.45], [0.16, 0.26, 0.16]]), [cone, '*ff9a1a', [0, -0.12, 0], [0.22, 0.14, 0.22], [0, Math.PI, 0]]],
+  disco: [[ball, '#dfe8ff', [0, 0, 0], 1], ...[...Array(20)].map((_, i) => [box, ['*ff6fb5', '*7af0ff', '*ffe14d', '*a4ff7a'][i % 4], [Math.cos(i * 2.4) * Math.sqrt(1 - ((i - 9.5) / 10) ** 2), (i - 9.5) / 10, Math.sin(i * 2.4) * Math.sqrt(1 - ((i - 9.5) / 10) ** 2)], 0.13])],
+  donut: [[donutShape, '#d99a55', [0, 0, 0], 0.45, [0, 1.2, 0]], [donutShape, '#ff6fb5', [0, 0.02, 0.05], [0.45, 0.42, 0.45], [0, 1.2, 0]]],
+  cone: [[cone, '#d99a55', [0, 0.2, 0], [0.13, 0.2, 0.13], [0, Math.PI, 0]], [ball, '#ff9ecb', [0, 0.46, 0], 0.15], [ball, '#fff3cf', [0, 0.65, 0], 0.13], [ball, '#e23b2e', [0, 0.79, 0], 0.04]],
+  penguin: [[ball, '#24303a', [0, 0.5, 0], [0.32, 0.48, 0.28]], [ball, '#ffffff', [0, 0.45, 0.09], [0.23, 0.37, 0.22]], [ball, '#24303a', [0, 1, 0], 0.24], ...both(s => [ball, '#ffffff', [0.08 * s, 1, 0.14], [0.1, 0.13, 0.1]]), ...eyes(0.08, 1.05, 0.21, 0.04), [cone, '#ff9a1a', [0, 0.95, 0.31], [0.06, 0.09, 0.05], [0, Math.PI / 2, 0]], ...both(s => [ball, '#24303a', [0.34 * s, 0.55, 0], [0.06, 0.25, 0.12], [0, 0, 0.4 * s]]), ...both(s => [ball, '#ff9a1a', [0.13 * s, 0.04, 0.1], [0.11, 0.04, 0.16]])],
+  bear: [[ball, '#8a5a34', [0, 0.65, 0], [0.45, 0.55, 0.38]], [ball, '#d8a878', [0, 0.6, 0.15], [0.3, 0.4, 0.27]], [ball, '#8a5a34', [0, 1.4, 0.03], [0.36, 0.33, 0.32]], [ball, '#d8a878', [0, 1.31, 0.29], [0.16, 0.12, 0.13]], [ball, '#111111', [0, 1.36, 0.42], [0.06, 0.045, 0.04]], ...eyes(0.13, 1.48, 0.28, 0.05), ...both(s => [ball, '#8a5a34', [0.27 * s, 1.68, 0], 0.12]), ...both(s => [ball, '#8a5a34', [0.45 * s, 0.8, 0.1], [0.12, 0.3, 0.13], [0, 0, 0.4 * s]]), ...both(s => [ball, '#6b4226', [0.22 * s, 0.1, 0.1], [0.16, 0.11, 0.23]])],
+  gator: [[ball, '#4a9a3a', [0, 0.4, -0.2], [0.42, 0.3, 0.9]], [box, '#4a9a3a', [0, 0.52, 0.95], [0.26, 0.08, 0.5]], [box, '#b8e08a', [0, 0.34, 0.9], [0.24, 0.06, 0.45]], ...[0.6, 0.8, 1, 1.2, 1.4].flatMap(z => both(s => [cone, '#ffffff', [0.23 * s, 0.43, z], [0.035, 0.05, 0.035], [0, Math.PI, 0]])), ...eyes(0.17, 0.7, 0.55, 0.09), [cone, '#4a9a3a', [0, 0.38, -1.4], [0.25, 0.6, 0.2], [0, -Math.PI / 2, 0]], ...[-0.8, -0.45, -0.1, 0.2].map(z => [cone, '#2a6a1a', [0, 0.72, z], [0.07, 0.1, 0.1]]), ...[-0.7, 0.3].flatMap(z => both(s => [ball, '#4a9a3a', [0.4 * s, 0.12, z], [0.14, 0.12, 0.2]]))],
+  toilet: [[cup, '#ffffff', [0, 0.25, 0.1], [0.36, 0.25, 0.42], [0, Math.PI, 0]], [can, '#5ac8f0', [0, 0.505, 0.1], [0.28, 0.01, 0.33]], [box, '#ffffff', [0, 0.7, -0.4], [0.4, 0.35, 0.13]], [ball, '#ffd22e', [0.28, 0.88, -0.26], 0.05]],
+  fish: [[ball, '#ff9a1a', [0, 0, 0], [0.18, 0.28, 0.42]], [ball, '#ffffff', [0, 0, 0.05], [0.185, 0.27, 0.08]], [pyramid, '#ff6a1a', [0, 0, -0.52], [0.09, 0.2, 0.28], [0, Math.PI / 2, 0]], [cone, '#ff6a1a', [0, 0.3, -0.05], [0.04, 0.14, 0.18]], ...both(s => [ball, '#ffffff', [0.13 * s, 0.09, 0.25], 0.075]), ...both(s => [ball, '#111111', [0.17 * s, 0.09, 0.29], 0.045])],
+  potato: [[ball, '#c99a5a', [0, 0.62, 0], [0.5, 0.62, 0.42]], [ball, '#b88848', [0.22, 0.95, 0.22], 0.12], [ball, '#b88848', [-0.3, 0.4, 0.25], 0.1], ...eyes(0.16, 0.85, 0.37, 0.09), [ball, '#a32035', [0, 0.6, 0.4], [0.14, 0.04, 0.04]], [ball, '#3a2417', [0, 1.2, 0], [0.25, 0.12, 0.22]]],
+  tv: [[box, '#5a3a20', [0, 0.45, 0], [0.7, 0.45, 0.22]], [box, '*7af0ff', [-0.12, 0.47, 0.22], [0.5, 0.36, 0.02]], [ball, '*ffe14d', [-0.12, 0.45, 0.24], [0.2, 0.2, 0.02]], ...both(s => [ball, '#111111', [-0.12 + 0.07 * s, 0.5, 0.265], [0.025, 0.045, 0.01]]), [ball, '#a32035', [-0.12, 0.37, 0.265], [0.08, 0.025, 0.01]], ...[0.65, 0.4].map(y => [ball, '#ffd22e', [0.54, y, 0.23], 0.06]), ...both(s => [can, '#aeb8cc', [0.18 * s, 1.1, 0], [0.015, 0.25, 0.015], [0, 0, -0.5 * s]])],
+  mic: [[can, '#24303a', [0, 0.02, 0], [0.13, 0.02, 0.13]], [can, '#aeb8cc', [0, 0.18, 0], [0.018, 0.16, 0.018]], [ball, '#e23b2e', [0, 0.38, 0], [0.08, 0.1, 0.08]]],
+  swing: [...both(s => [can, '#aeb8cc', [0.32 * s, -0.85, 0], [0.02, 0.85, 0.02]]), [box, '#e23b2e', [0, -1.7, 0], [0.42, 0.04, 0.2]]],
+  stand: [[box, '#b8bcc8', [0, 0.2, 0], [0.7, 0.2, 0.7]]],
+  lunchbox: [[box, '#e23b2e', [0, 0.35, 0], [0.5, 0.35, 0.2]], [ball, '*ffd23f', [0, 0.35, 0.2], [0.2, 0.2, 0.03]], [hoop, '#24303a', [0, 0.72, 0], [0.18, 0.18, 0.18], [0, Math.PI / 2, 0]]],
+  stonekid: human('#b8bcc8', '#9a9eac', '#a8acb8', '#9a9eac', [], '#8a8e9c'),
+  bosskid: human('#e0a878', '#3a2417', '#4a5268', '#343a4c', [[box, '#e23b2e', [0, 0.95, 0.19], [0.04, 0.18, 0.02]]]),
+  toastman: [[box, '#c9803a', [0, 0.75, 0], [0.6, 0.55, 0.16]], ...both(s => [ball, '#c9803a', [0.28 * s, 1.3, 0], [0.34, 0.24, 0.16]]), [box, '#f2cf8a', [0, 0.78, 0.12], [0.48, 0.45, 0.06]], ...eyes(0.2, 1.02, 0.16, 0.11), ...brows(0.2, 1.22, 0.2, 0.13), [ball, '#a32035', [0, 0.65, 0.18], [0.25, 0.1, 0.04]], ...both(s => [can, '#c9803a', [0.25 * s, 0.1, 0], [0.1, 0.12, 0.1]])],
+  toasttree: [[can, '#8a5a34', [0, 1, 0], [0.25, 1.1, 0.25]], [ball, '#3f9a3a', [0, 2.7, 0], [1.4, 1.1, 1.2]], ...[[-0.8, 2.6], [0, 3.1], [0.8, 2.7], [-0.3, 2.2], [0.5, 2.1]].flatMap(([x, y]) => [[box, '#c9803a', [x, y, 1.25], [0.24, 0.24, 0.05]], [box, '#f2cf8a', [x, y, 1.28], [0.19, 0.19, 0.05]]])],
+  papers: [...Array(12)].map((_, i) => [box, i % 2 ? '#ffffff' : '#c8dcf4', [Math.sin(i * 7) * 0.08, 0.08 + i * 0.155, Math.cos(i * 5) * 0.06], [1.15 - i * 0.06, 0.075, 0.8 - i * 0.04], [Math.sin(i * 3) * 0.12, 0, 0]]),
+  chest: [[box, '#8a5a34', [0, 0.3, 0], [0.6, 0.3, 0.4]], [box, '#8a5a34', [0, 0.95, -0.42], [0.6, 0.35, 0.08]], [ball, '*ffd23f', [0, 0.6, 0], [0.52, 0.18, 0.33]], [box, '#ffd22e', [0, 0.45, 0.41], [0.1, 0.12, 0.02]]],
+  candy: [...Array(14)].flatMap((_, i) => { const c = ['#ff6fb5', '#3aa0ff', '#5cc22e', '#ffd23f'][i % 4], x = Math.sin(i * 2.4) * (0.2 + i * 0.05), z = Math.cos(i * 2.4) * (0.1 + i * 0.03); return [[ball, c, [x, 0.07, z], 0.07], ...both(s => [ball, c, [x + 0.09 * s, 0.07, z], [0.04, 0.05, 0.02]])]; }),
+  pizza: [[can, '#d99a4a', [0, 0.05, 0], [0.6, 0.05, 0.6]], [can, '#ffd860', [0, 0.1, 0], [0.52, 0.02, 0.52]], ...[...Array(7)].map((_, i) => [can, '#d8382e', [Math.sin(i * 2.4) * 0.14 * Math.sqrt(i + 0.3) , 0.125, Math.cos(i * 2.4) * 0.14 * Math.sqrt(i + 0.3)], [0.09, 0.01, 0.09]])],
+  phone: [[box, '#e23b2e', [0, 0.06, 0], [0.16, 0.06, 0.13]], [can, '#ffffff', [0, 0.125, 0.02], [0.08, 0.01, 0.08]], [box, '#c92c3d', [0, 0.18, -0.05], [0.2, 0.03, 0.04]], ...both(s => [ball, '#c92c3d', [0.18 * s, 0.16, -0.05], 0.05])],
+  balloons: [...[[-0.35, 1.5, 0, '#e8413c'], [0.3, 1.6, 0.1, '#3aa0ff'], [0, 1.95, -0.1, '#ffd23f'], [-0.1, 1.35, 0.3, '#5cc22e'], [0.45, 1.25, -0.2, '#ff6fb5']].flatMap(([x, y, z, c]) => [[ball, c, [x, y, z], [0.25, 0.31, 0.25]], [can, '#ffffff', [x / 2, y / 2 - 0.1, z / 2], [0.008, y / 2 - 0.15, 0.008], [0, Math.atan2(z, y), -Math.atan2(x, y)]]])],
+  mailbox: [[box, '#2f62c8', [0, 0.65, 0], [0.4, 0.55, 0.35]], [can, '#2f62c8', [0, 1.2, 0], [0.35, 0.4, 0.35], [0, 0, Math.PI / 2]], [box, '#111111', [0, 1.15, 0.36], [0.28, 0.06, 0.02]], [box, '#ffffff', [0, 0.75, 0.36], [0.22, 0.15, 0.01]], ...both(s => [box, '#24303a', [0.3 * s, 0.07, 0], [0.06, 0.08, 0.3]])],
+  parcel: [[box, '#c98a4a', [0, 0.35, 0], [0.55, 0.35, 0.45]], [box, '#f0d8a0', [0, 0.35, 0], [0.08, 0.355, 0.455]]],
+  hydrant: [[can, '#e23b2e', [0, 0.35, 0], [0.18, 0.35, 0.18]], [ball, '#e23b2e', [0, 0.72, 0], 0.18], [can, '#ffd23f', [0, 0.9, 0], [0.06, 0.05, 0.06]], [can, '#ffd23f', [0, 0.45, 0], [0.09, 0.28, 0.09], [0, 0, Math.PI / 2]], [can, '#c92c3d', [0, 0.04, 0], [0.24, 0.04, 0.24]]],
+  squirrel: [[ball, '#b8682a', [0, 0.3, 0], [0.17, 0.25, 0.16]], [ball, '#f4d8b0', [0, 0.28, 0.08], [0.11, 0.18, 0.1]], [ball, '#b8682a', [0, 0.62, 0.05], 0.16], ...eyes(0.07, 0.65, 0.17, 0.035), ...both(s => [cone, '#b8682a', [0.09 * s, 0.8, 0.02], [0.04, 0.08, 0.04]]), ...[0, 1, 2, 3].map(i => [ball, '#d88a3a', [0, 0.2 + i * 0.2, -0.2 - Math.sin(i) * 0.1], 0.13 + i * 0.01]), [ball, '#8a5a34', [0, 0.38, 0.22], 0.07]],
+  wetsign: [...both(s => [box, '#ffd23f', [0, 0.45, 0.14 * s], [0.26, 0.45, 0.02], [0, -0.3 * s, 0]]), [box, '#24303a', [0, 0.55, 0.15], [0.05, 0.14, 0.02], [0, -0.3, 0]], [ball, '#24303a', [0, 0.28, 0.24], [0.05, 0.05, 0.02]]],
+  bunny: [[ball, '#a8a4b4', [0, 0.18, 0], [0.18, 0.17, 0.22]], [ball, '#b8b4c4', [0, 0.36, 0.14], 0.13], ...both(s => [ball, '#b8b4c4', [0.06 * s, 0.56, 0.1], [0.035, 0.13, 0.03], [0, 0, -0.15 * s]]), ...eyes(0.05, 0.39, 0.24, 0.028), [ball, '#ff9ecb', [0, 0.34, 0.27], 0.02], [ball, '#d8d4e4', [0, 0.2, -0.22], 0.08]],
+  bone: [[can, '#ffffff', [0, 0.1, 0], [0.05, 0.25, 0.05], [0, 0, Math.PI / 2]], ...both(s => [ball, '#ffffff', [0.27 * s, 0.15, 0], 0.08]), ...both(s => [ball, '#ffffff', [0.27 * s, 0.05, 0], 0.08])],
+  mug: [[can, '#ffffff', [0, 0.14, 0], [0.12, 0.14, 0.12]], [can, '#4a2a18', [0, 0.281, 0], [0.1, 0.005, 0.1]], [hoop, '#ffffff', [0.14, 0.14, 0], 0.07, [0, Math.PI / 2, 0]], [ball, '#e23b2e', [0, 0.15, 0.11], [0.05, 0.05, 0.02]]],
+  snail: [[ball, '#e8c890', [0, 0.12, 0.1], [0.2, 0.12, 0.6]], [ball, '#e8c890', [0, 0.35, 0.58], [0.14, 0.24, 0.14]], ...both(s => [can, '#e8c890', [0.08 * s, 0.65, 0.62], [0.02, 0.13, 0.02]]), ...eyes(0.08, 0.8, 0.62, 0.06), [ball, '#c86a3a', [0, 0.42, -0.1], [0.24, 0.38, 0.38]], ...both(s => [hoop, '#8a3a1a', [0.2 * s, 0.42, -0.1], [0.22, 0.22, 0.22], [0, 0, Math.PI / 2]])],
+  castle: [[box, '#e8c878', [0, 0.25, 0], [0.55, 0.25, 0.4]], ...[-1, 1].flatMap(s => [-1, 1].flatMap(t => [[can, '#f0d48a', [0.55 * s, 0.4, 0.4 * t], [0.17, 0.4, 0.17]], [cone, '#d8a850', [0.55 * s, 0.95, 0.4 * t], [0.2, 0.17, 0.2]]])), [can, '#f0d48a', [0, 0.65, 0], [0.22, 0.4, 0.22]], [cone, '#d8a850', [0, 1.2, 0], [0.26, 0.2, 0.26]], [box, '#8a5a34', [0, 0.17, 0.4], [0.11, 0.17, 0.02]], [box, '#e23b2e', [0.1, 1.5, 0], [0.1, 0.06, 0.01]], [can, '#ffffff', [0, 1.45, 0], [0.012, 0.13, 0.012]]],
+  hoop: [[can, '#8d98a8', [0, 1.4, -0.45], [0.06, 1.4, 0.06]], [box, '#ffffff', [0, 2.75, -0.38], [0.7, 0.45, 0.04]], [box, '#e23b2e', [0, 2.65, -0.33], [0.25, 0.18, 0.02]], [box, '#ffffff', [0, 2.65, -0.32], [0.2, 0.13, 0.02]], [hoop, '#ff6a1a', [0, 2.4, 0], 0.32], ...[...Array(8)].map((_, i) => [can, '#ffffff', [Math.cos(i * TURN / 8) * 0.27, 2.2, Math.sin(i * TURN / 8) * 0.27], [0.012, 0.2, 0.012]])],
+  sweaterkid: kidBody([[ball, '#5cc22e', [0, 0.85, 0], [0.75, 0.42, 0.42]], ...[-0.45, -0.15, 0.15, 0.45].map(x => [ball, '#ffffff', [x, 0.88, 0.36 - Math.abs(x) * 0.2], [0.07, 0.07, 0.06]]), ...both(s => [ball, '#5cc22e', [0.85 * s, 0.7, 0], [0.4, 0.17, 0.17], [0, 0, -0.3 * s]])]),
+  // Things you can hold
+  alarm: [[can, '#e23b2e', [0, 0.17, 0], [0.16, 0.07, 0.16], [0, Math.PI / 2, 0]], [can, '#ffffff', [0, 0.17, 0.03], [0.13, 0.05, 0.13], [0, Math.PI / 2, 0]], [box, '#111111', [0, 0.21, 0.09], [0.01, 0.05, 0.01]], [box, '#111111', [0.03, 0.17, 0.09], [0.04, 0.01, 0.01]], ...both(s => [ball, '#ffd22e', [0.1 * s, 0.34, 0], 0.06]), ...both(s => [can, '#24303a', [0.09 * s, 0.03, 0], [0.015, 0.04, 0.015]])],
+  homework: [[box, '#ffffff', [0, 0.02, 0], [0.16, 0.01, 0.22]], ...[-0.12, -0.04, 0.04, 0.12].map(z => [box, '#3a7ad0', [0, 0.032, z], [0.12, 0.003, 0.01]])],
+  sock: [[can, '#5cc22e', [0, 0.17, 0], [0.07, 0.14, 0.07]], [ball, '#5cc22e', [0, 0.06, 0.08], [0.075, 0.07, 0.15]], [can, '#ffffff', [0, 0.28, 0], [0.075, 0.03, 0.075]], [can, '#ffffff', [0, 0.17, 0], [0.072, 0.02, 0.072]]],
+  toast: [[box, '#c9803a', [0, 0.04, 0], [0.15, 0.03, 0.15]], [box, '#f2cf8a', [0, 0.045, 0], [0.12, 0.03, 0.12]], [box, '#ffe45c', [0, 0.08, 0], [0.04, 0.012, 0.04]]],
+  stick: [[can, '#7a4a24', [0, 0.04, 0], [0.025, 0.35, 0.025], [0, Math.PI / 2, 0]], [ball, '*ffe14d', [0, 0.04, 0.36], 0.04]],
+  shovel: [[can, '#c98a4a', [0, 0.05, -0.1], [0.025, 0.4, 0.025], [0, Math.PI / 2, 0]], [box, '#aeb8cc', [0, 0.05, 0.42], [0.11, 0.015, 0.15]], [box, '#e23b2e', [0, 0.05, -0.5], [0.09, 0.025, 0.025]]],
+  thermometer: [[can, '#ffffff', [0, 0.04, 0], [0.025, 0.16, 0.025], [0, Math.PI / 2, 0]], [ball, '#e23b2e', [0, 0.04, 0.17], 0.045]],
+  antenna: [[hoop, '#7a3fd1', [0, 0.1, 0], 0.14, [0, Math.PI / 2, 0]], ...both(s => [can, '#4ae0a0', [0.07 * s, 0.33, 0], [0.01, 0.1, 0.01], [0, 0, -0.3 * s]]), ...both(s => [ball, '*ffe14d', [0.1 * s, 0.45, 0], 0.05])],
+  // Things in rooms
+  stack: [...Array(8)].map((_, i) => [can, i % 2 ? '#e0a050' : '#c98838', [Math.sin(i * 5) * 0.02, 0.04 + i * 0.07, 0], [0.26, 0.032, 0.26]]).concat([[box, '#ffe45c', [0, 0.6, 0], [0.07, 0.03, 0.07]]]),
+  milk: [[can, '#6cf05a', [0, 0.2, 0], [0.12, 0.2, 0.12]], [cone, '#e8ffe0', [0, 0.47, 0], [0.12, 0.08, 0.12]], [can, '#ffffff', [0, 0.55, 0], [0.05, 0.03, 0.05]]],
+  lamp: [[can, '#5a3a20', [0, 0.04, 0], [0.22, 0.04, 0.22]], [can, '#5a3a20', [0, 0.75, 0], [0.03, 0.75, 0.03]], [cup, '*ffe79a', [0, 1.6, 0], [0.32, 0.2, 0.32]]],
+  hat: [[can, '#ffffff', [0, 0.1, 0], [0.13, 0.1, 0.13]], [ball, '#ffffff', [0, 0.24, 0], [0.19, 0.1, 0.19]]],
+  mustache: both(s => [ball, '#24140c', [0.13 * s, 0.06, 0], [0.16, 0.05, 0.06], [0, 0, 0.3 * s]]),
+  dirt: [[ball, '#7a4e2c', [0, 0, 0], [0.9, 0.4, 0.9]], [ball, '#8a5a34', [0.4, 0.05, 0.3], [0.5, 0.35, 0.5]]],
+  donuts: [[box, '#ff9ecb', [0, 0.04, 0], [0.42, 0.04, 0.3]], ...[-0.25, 0, 0.25].flatMap(x => [-0.14, 0.14].map(z => [donutShape, x ? '#6b3417' : '#ff6fb5', [x, 0.12, z], [0.08, 0.1, 0.08]]))],
+  button: [[can, '#aeb8cc', [0, 0, 0], [0.3, 0.06, 0.3], [0, Math.PI / 2, 0]], [ball, '*ff2030', [0, 0, -0.05], [0.22, 0.22, 0.12]]],
+  seat: [[box, '#ff6fb5', [0, 0.35, 0], [0.5, 0.12, 0.4]], [box, '#ff6fb5', [0, 0.85, -0.35], [0.5, 0.55, 0.08]], [box, '*ffe14d', [0, 0.49, 0], [0.4, 0.02, 0.3]]],
+  gold: [[box, '*ffd23f', [0, 1.15, 0], [0.65, 1.15, 0.06]], [box, '#c98a1a', [0, 1.15, 0.02], [0.5, 1, 0.06]], [ball, '*fff2a0', [0.38, 1.1, 0.12], 0.07]],
+  tinydoor: [[box, '#5a3a20', [0, 0.55, 0], [0.42, 0.55, 0.08]], [box, '*fff2a0', [0, 0.5, -0.02], [0.34, 0.48, 0.08]], [ball, '#ffd22e', [0.22, 0.5, -0.12], 0.04]],
+};
+const built = {};   // each model is only built the first time it is needed
+const get = name => built[name] = built[name] || model(...MODELS[name]);
+
+/* ===== THE WORLD: every wall is a box you cannot walk through =====
+   Looking from your bedroom to the school is +z. Your left side is +x. */
+let walls = [], parts = [];
+const areas = {};
+function block(color, x0, x1, z0, z1, top, bottom = 0, solidWall = true) {
+  parts.push([box, color, [(x0 + x1) / 2, (top + bottom) / 2, (z0 + z1) / 2], [(x1 - x0) / 2, (top - bottom) / 2, (z1 - z0) / 2]]);
+  if (solidWall) walls.push({ x0, x1, z0, z1, top, bottom });
+}
+const deco = (name, x, y, z, size = 1, yaw = 0) => {   // puts a model into the world for good
+  for (const [shape, c, at, s, turn = [0, 0, 0]] of MODELS[name]) {
+    const w = (typeof s === 'number' ? [s, s, s] : s).map(v => v * size), m = place(x, y, z, yaw, 0, 0, size);
+    parts.push([shape, c, [0, 1, 2].map(i => m[i] * at[0] + m[4 + i] * at[1] + m[8 + i] * at[2] + m[12 + i]), w, [turn[0] + yaw, turn[1], turn[2]]]);
+  }
+};
+const panel = (color, x, y, z, w, h, d) => parts.push([box, color, [x, y, z], [w, h, d]]);
+const FONT = { S: '111100111001111', C: '111100100100111', H: '101101111101101', O: '111101101101111', L: '100100100100111' };
+function word(text, x, y, z, size, color) {   // spells a word out of little blocks
+  [...text].forEach((l, i) => [...FONT[l]].forEach((on, j) => { if (+on) panel(color, x - (i * 4 + j % 3 - text.length * 2 + 1.5) * size, y - Math.floor(j / 3) * size, z, size / 2, size / 2, 0.06); }));
+}
+function room(x0, x1, z0, z1, h, wall, floor, ceiling, gaps = {}) {   // gaps: front or back can have a doorway
+  block(floor, x0, x1, z0, z1, 0.04, -0.2, false); block(ceiling, x0, x1, z0, z1, h + 0.2, h, false);
+  block(wall, x0 - 0.2, x0, z0, z1, h); block(wall, x1, x1 + 0.2, z0, z1, h);
+  for (const [z, gap] of [[z0 - 0.2, gaps.back], [z1, gaps.front]]) {
+    if (!gap) { block(wall, x0, x1, z, z + 0.2, h); continue; }
+    block(wall, x0, -gap, z, z + 0.2, h); block(wall, gap, x1, z, z + 0.2, h); block(wall, -gap, gap, z, z + 0.2, h, 2.5);
+  }
+}
+const area = (name, build) => { parts = []; build(); areas[name] = model(...parts); };
+
+area('town', () => {
+  block('#6cc04f', -70, 60, -30, 150, 0, -0.5, false);
+  // Your house
+  room(-5, 5, -5, 5, 3.4, '#8f86e0', '#b07a48', '#f4f0ff', { front: 1 });
+  room(-5, 5, 5.2, 14, 3.4, '#ffd488', '#dfe8ea', '#fff8e8', { front: 1, back: 1 });
+  block('#b8443a', -5.8, 5.8, -5.8, 14.8, 4, 3.6, false); block('#d05a4c', -4.4, 4.4, -4.4, 13.4, 4.7, 4, false);
+  panel('#ffffff', -4.98, 1.9, 0, 0.04, 0.85, 1.1); panel('*a8e4ff', -4.95, 1.9, 0, 0.04, 0.75, 1); panel('#ffffff', -4.92, 1.9, 0, 0.04, 0.75, 0.04); panel('#ffffff', -4.92, 1.9, 0, 0.04, 0.04, 1);
+  deco('bed', 3.6, 0, -2.9); walls.push({ x0: 2.6, x1: 5, z0: -5, z1: -0.9, top: 0.8, bottom: 0 }); panel('#120a20', 2.59, 0.2, -2.9, 0.02, 0.18, 1.7);
+  block('#a86a38', 1.2, 1.9, -3, -2.3, 0.7);
+  block('#c98a4a', -4.8, -2.4, -4.9, -3.9, 0.85);
+  block('#e8f0ff', -4.9, -4, 2.4, 4, 2.5); panel('#a8b8d8', -3.99, 1.25, 3.2, 0.02, 1.15, 0.02); for (const z of [3.05, 3.35]) parts.push([ball, '#ffd22e', [-3.96, 1.25, z], 0.05]);
+  parts.push([can, '#e8413c', [-0.6, 0.05, 1], [1.6, 0.015, 1.6]], [can, '#ffd23f', [-0.6, 0.055, 1], [1.1, 0.018, 1.1]]);
+  block('#8a5a34', 2.6, 4.4, 4.2, 4.9, 0.5);   // the TV table
+  // Kitchen
+  panel('#8d98a8', 3.88, 1.3, 12.35, 0.03, 0.35, 0.04); panel('#a8b4c4', 3.89, 1.7, 12.8, 0.015, 0.015, 0.8);
+  block('#d99a5a', 1.8, 3.8, 8, 11.2, 0.9); block('#f4f4f8', -4.9, -3.8, 7.4, 12.4, 1); block('#5a86d0', -4.9, -4.2, 7.4, 12.4, 3, 2.1, false); block('#e4ecf4', 3.9, 4.9, 12, 13.6, 2.2);
+  // Street
+  block('#d8ccb4', -1.2, 1.2, 14.2, 20, 0.03, -0.1, false); block('#68707c', -4, 4, 20, 82, 0.03, -0.1, false);
+  for (let z = 22; z < 80; z += 5) panel('#ffe45c', 0, 0.035, z, 0.12, 0.01, 1.2);
+  for (const s of [-1, 1]) block('#c8ccd4', s < 0 ? -5.4 : 4, s < 0 ? -4 : 5.4, 20, 82, 0.05, -0.1, false);
+  [['#7ac0e8', 10, 26], ['#f0a0b8', 10, 40], ['#a8d880', 10, 64], ['#ffc870', 10, 76], ['#c8a0e8', -10, 22]].forEach(([c, x, z]) => {
+    block(c, x - 2.6, x + 2.6, z - 3, z + 3, 3.4); parts.push([pyramid, '#8a4a3a', [x, 4.5, z], [4.3, 1.1, 4.7], [Math.PI / 4, 0, 0]]);
+    const f = x > 0 ? x - 2.62 : x + 2.62; panel('#6b4226', f, 1, z, 0.04, 1, 0.5); for (const s of [-1.8, 1.8]) panel('#d8f2ff', f, 1.9, z + s, 0.04, 0.5, 0.5);
+  });
+  // Hedges around the edge of the map
+  for (const [a, b, c, d] of [[13, 14, 13, 91], [-37, -36, 13, 91], [5.2, 14, 13, 14], [-37, -5.2, 13, 14], [13.9, 14.5, 89, 91], [-37, -13.9, 90, 91]]) block('#3a8a3a', a, b, c, d, 2.2);
+  // Park
+  block('#e8d8a0', -34, -5.4, 58.5, 61.5, 0.03, -0.1, false);
+  parts.push([can, '#4ab4e8', [-22, 0.02, 48], [5, 0.02, 4]]); 
+  for (const [x, z, s] of [[-9, 44, 1], [-13, 52, 1.2], [-30, 44, 1.3], [-32, 56, 1], [-17, 74, 1.2], [-30, 74, 1.3], [-10, 71, 1], [-26, 82, 1.2], [-33, 66, 1.1], [-20, 34, 1.3], [-29, 28, 1.2], [-15, 84, 1]]) { deco('tree', x, 0, z, s); walls.push({ x0: x - 0.4 * s, x1: x + 0.4 * s, z0: z - 0.4 * s, z1: z + 0.4 * s, top: 3, bottom: 0 }); }
+  parts.push([box, '#e8a040', [-2, 0.55, 69], [1.2, 0.08, 2], [0, -0.33, 0]]); for (const x of [-2.9, -1.1]) panel('#8a5a34', x, 0.5, 70.6, 0.08, 0.5, 0.08);
+  block('#b8bcc8', -9, -7.4, 64.2, 65.8, 0.6); panel('#ffe45c', -7.39, 0.35, 65, 0.02, 0.12, 0.45);   // the stone stand
+  for (const x of [-11.3, -8.7]) block('#3a7ad0', x - 0.08, x + 0.08, 77.92, 78.08, 2.4); panel('#3a7ad0', -10, 2.4, 78, 1.4, 0.08, 0.08);   // the swing
+  parts.push([can, '#2c323c', [-2.6, 0.035, 54], [0.85, 0.012, 0.85]], [can, '#8d98a8', [-2.6, 0.045, 54], [0.7, 0.012, 0.7]]); for (const z of [-0.3, 0, 0.3]) panel('#2c323c', -2.6, 0.058, 54 + z, 0.45, 0.003, 0.05);   // the wobbly lid
+  parts.push([can, '#f0dc9a', [-28, 0.03, 65], [1.9, 0.02, 1.9]]);   // the sand
+  // School
+  parts.push([can, '#9adcf4', [-2.2, 0.05, 108.3], [0.8, 0.01, 0.8]]);   // the puddle
+  block('#d8ccb4', -5, 5, 82, 90, 0.03, -0.1, false);
+  block('#d8604a', -14, -3.7, 90, 114, 7.5); block('#d8604a', 3.7, 14, 90, 114, 7.5); block('#d8604a', -3.7, 3.7, 90, 114, 7.5, 3.8, false);
+  room(-3.5, 3.5, 90.2, 112, 3.6, '#f2dca8', '#8fa0b4', '#fffaf0', { back: 1.6 });
+  block('#b8443a', -14.5, 14.5, 89.6, 114, 8, 7.5, false);
+  for (const x of [-11.5, -8.5, -5.8, 5.8, 8.5, 11.5]) for (const y of [2, 5.5]) { panel('#ffffff', x, y, 89.98, 0.95, 0.85, 0.04); panel('#bfeaff', x, y, 89.94, 0.85, 0.75, 0.04); }
+  word('SCHOOL', 0, 6.6, 89.9, 0.3, '#ffe45c');
+  for (let i = 0; i < 8; i++) { const z = 95 + i * 0.95; block(i === 4 ? '#3ad06a' : '#3a7ad0', 3, 3.5, z, z + 0.9, 2.2); panel('#dfe8f4', 2.99, 1.2, z + 0.75, 0.02, 0.1, 0.03); }
+  block('#c98a4a', -3.4, -2.7, 95, 97, 0.85);
+  ['#e23b2e', '#ff9a1a', '#ffe45c', '#5cc22e', '#3a7ad0', '#8a4ad0'].forEach((c, i) => panel(c, -3.46, 0.2 + i * 0.4, 104, 0.05, 0.2, 0.75));
+  panel('#8a4a24', 0, 1.2, 111.95, 0.8, 1.2, 0.06); panel('#bfeaff', 0, 1.7, 111.88, 0.4, 0.35, 0.04); parts.push([ball, '#ffd22e', [-0.6, 1.1, 111.8], 0.07]);
+});
+area('dark', () => {
+  room(-6, 6, -66, -54, 5, '#2e2050', '#3c2c60', '#1c1236');
+  [['#e23b2e', -4, -57], ['#ffe45c', -3.4, -58.4], ['#3aa0ff', 4.6, -60], ['#ff9ecb', 3.6, -63], ['#ffffff', -4.8, -62.5]].forEach(([c, x, z], i) => parts.push([ball, c, [x, 0.12, z], [0.12, 0.09, 0.3], [i, 0, 0]], [can, c, [x + 0.1, 0.2, z], [0.1, 0.14, 0.1], [i, 0.6, 0]]));
+  panel('*fff6c8', 0, 0.5, -65.98, 1.6, 0.45, 0.03);
+});
+area('lounge', () => {
+  room(94, 106, -5, 5, 4, '#e078b8', '#4a3a7a', '#2a1c4a');
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 5; j++) panel(['*ff8fc8', '*8ae8ff', '*ffe98a', '*b8ff9a'][(i * 3 + j) % 4], 96 + i * 1.6, 0.05, -3.2 + j * 1.6, 0.74, 0.01, 0.74);
+  block('#8a5a34', 103.6, 105.6, 2, 4, 0.9); panel('#8a4a24', 98, 1.2, 4.95, 0.7, 1.2, 0.05); parts.push([ball, '#ffd22e', [97.5, 1.1, 4.85], 0.07]);
+  panel('#c98a4a', 100, 0.5, -4.96, 0.42, 0.5, 0.04);
+});
+area('ship', () => {
+  room(-102.4, -97.6, -6, 6, 3, '#6a34b8', '#3a2470', '#8a4ad8');
+  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) panel('*160f3a', -100 + 2.37 * s, 1.75, -4 + i * 2.7, 0.04, 0.5, 0.95);
+  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) for (const [y, z] of [[1.9, 0.3], [1.5, -0.4], [2, -0.7]]) parts.push([ball, '*ffffff', [-100 + 2.33 * s, y, -4 + i * 2.7 + z], 0.03]);
+  block('#4a2a8a', -102.2, -97.8, 5, 5.9, 1); panel('*160f3a', -100, 2.1, 5.96, 1.8, 0.7, 0.03); parts.push([ball, '*ffd23f', [-99.2, 2.2, 5.95], [0.3, 0.3, 0.02]]);
+  panel('#4ae0a0', -100, 1.2, -5.96, 0.7, 1.2, 0.04);
+});
+const SKIES = { town: ['#3f9fe8', '#c8ecff', 0], day: ['#3f9fe8', '#c8ecff', 0, '#6cc04f'], park: ['#3f9fe8', '#d8f4d8', 0, '#4aa840'], sea: ['#1a6ab0', '#6ad8f0', 0, '#e8d8a0'], ice: ['#8ac8f0', '#f0faff', 0, '#e4f4ff'], home: ['#8f86e0', '#ffd8a0', 0, '#b07a48'], hall: ['#f2b860', '#fff0c8', 0, '#8fa0b4'],
+  dark: ['#120a24', '#3c2c60', 1, '#3c2c60'], space: ['#0c0828', '#4a3090', 1, '#7a6ab0'], lounge: ['#2a1c4a', '#e078b8', 1, '#4a3a7a'], ship: ['#0c0828', '#4a3090', 1] };
+
+/* ===== THE CAMERA, AND DRAWING A MODEL ===== */
+const camera = { at: [0, 2, 0], look: [0, 0, 1], view: null, right: null, up: null };
+const LENS_ANGLE = 1.2;
+let u = solid.u, glass = [];
+function aimCamera(at, look) {
+  const f = unit(look), r = unit(cross(f, [0, 1, 0])), up = cross(r, f);
+  Object.assign(camera, { at, look: f, right: r, up, view: [r[0], up[0], -f[0], 0, r[1], up[1], -f[1], 0, r[2], up[2], -f[2], 0, -dot(r, at), -dot(up, at), dot(f, at), 1] });
+}
+function put(m, where, alpha = 1) {
+  gl.bindBuffer(gl.ARRAY_BUFFER, m.buffer);
+  for (let i = 0; i < 3; i++) gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 36, i * 12);
+  gl.uniformMatrix4fv(u.uModel, false, where);
+  gl.uniform1f(u.uAlpha, alpha);
+  gl.drawArrays(gl.TRIANGLES, 0, m.count);
+}
+const shadow = (x, z, r, y = 0.045) => glass.push([flat.dark, place(x, y, z, 0, 0, 0, r, 1, r), 0.25]);
+const bigTriangle = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, bigTriangle);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), gl.STATIC_DRAW);
+gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+function startPicture(sky) {
+  const sharp = Math.min(devicePixelRatio, 2, 1920 / canvas.clientWidth), w = Math.round(canvas.clientWidth * sharp), h = Math.round(canvas.clientHeight * sharp);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  gl.viewport(0, 0, w, h); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  const [high, low, stars] = SKIES[sky], angle = w < h ? 1.5 : LENS_ANGLE, t = Math.tan(angle / 2);
+  gl.useProgram(space.p);
+  gl.bindBuffer(gl.ARRAY_BUFFER, bigTriangle);
+  gl.enableVertexAttribArray(0); gl.disableVertexAttribArray(1); gl.disableVertexAttribArray(2);
+  gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+  gl.uniform3fv(space.u.uRight, camera.right); gl.uniform3fv(space.u.uUp, camera.up); gl.uniform3fv(space.u.uForward, camera.look);
+  gl.uniform3fv(space.u.uHigh, hex(high)); gl.uniform3fv(space.u.uLow, hex(low)); gl.uniform2f(space.u.uSize, t * w / h, t); gl.uniform1f(space.u.uStars, stars);
+  gl.depthMask(false); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.depthMask(true);
+  gl.useProgram(solid.p);
+  gl.enableVertexAttribArray(1); gl.enableVertexAttribArray(2);
+  gl.uniformMatrix4fv(u.uLens, false, lens(angle, w / h, 0.08, 300)); gl.uniformMatrix4fv(u.uView, false, camera.view);
+  gl.uniform3fv(u.uEye, camera.at); gl.uniform3fv(u.uFog, hex(low));
+  glass = [];
+}
+function drawGlass() {
+  gl.enable(gl.BLEND); gl.depthMask(false);
+  for (const a of glass) put(...a);
+  gl.depthMask(true); gl.disable(gl.BLEND);
+}
+
+/* ===== SOUNDS: all made with math, no sound files ===== */
+let audio, muted = false;
+function wakeSound() { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch {} }
+function tone(from, to, long, type = 'square', loud = 0.06, wait = 0) {
+  if (!audio || muted) return;
+  const t = audio.currentTime + wait, o = audio.createOscillator(), g = audio.createGain();
+  o.type = type; o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(Math.max(to, 20), t + long);
+  g.gain.setValueAtTime(loud, t); g.gain.exponentialRampToValueAtTime(0.0001, t + long);
+  o.connect(g).connect(audio.destination); o.start(t); o.stop(t + long);
+}
+const tune = (notes, gap = 0.12, type = 'triangle', loud = 0.14) => notes.forEach((n, i) => n && tone(n, n, gap * 1.8, type, loud, i * gap));
+
+/* ===== THE GAME ===== */
+const ALL = Object.keys(ENDINGS);
+let found = new Set();
+try {
+  found = new Set(JSON.parse(localStorage.getItem('late-to-school') || '[]').filter(e => ENDINGS[e]));
+  muted = localStorage.getItem('late-to-school-muted') === 'yes';
+} catch {}
+function save() { try { localStorage.setItem('late-to-school', JSON.stringify([...found])); localStorage.setItem('late-to-school-muted', muted ? 'yes' : 'no'); } catch {} }
+
+let mode = 'menu', clock = 0, time = START, things = [], shots = [], held = null, ending = null, endTime = 0, aimed = null;
+let me = {}, sayTimer = 0, sleep = 0, flash = 0, beep = 0;
+const keys = {}, thumb = { id: null, x: 0, y: 0 }, looker = { id: null };
+const ITEMS = { alarm: 'alarm clock', homework: 'homework', sock: 'stinky sock', toast: 'toast', stick: 'stick', shovel: 'shovel', thermometer: 'thermometer', antenna: 'alien hat' };
+const busWall = { x0: 1.1, x1: 3.5, z0: 0, z1: 0, top: 2.9, bottom: 0 };
+const truckWall = { x0: 6.2, x1: 8.6, z0: 47, z1: 53, top: 2.9, bottom: 0 };
+const shipWall = { x0: -12.3, x1: -9.7, z0: 30.4, z1: 37.6, top: 3.5, bottom: 0 };
+walls.push(busWall, truckWall, shipWall);
+
+const say = (text, long = 4.5) => { $('say').textContent = text; $('say').style.opacity = 1; sayTimer = long; };
+const thing = id => things.find(t => t.id === id);
+const remove = id => { things = things.filter(t => t.id !== id); };
+const where = () => me.x > 80 ? 'lounge' : me.x < -80 ? 'ship' : me.z < -40 ? 'dark' : 'town';
+function goTo(x, z, yaw) { getOffBike(); Object.assign(me, { x, z, yaw, y: 0, vy: 0, tilt: 0 }); flash = 0.7; tone(300, 900, 0.25, 'sine', 0.1); }
+
+/* Things you can point at.
+   label: words you see. use: what a click does. wants: what happens if you give it (or throw at it) something. "any" means anything */
+function addItem(item, x, y, z, yaw = 0) {
+  const t = { id: item + Math.random(), item, model: item, at: [x, y, z], r: 0.42, yaw, label: 'Grab the ' + ITEMS[item] };
+  t.use = () => { if (held) addItem(held, me.x, me.y + 0.05, me.z); held = item; remove(t.id); tone(400, 700, 0.1); };
+  things.push(t); return t;
+}
+function add(id, name, at, r, label, use, more = {}) { things.push({ id, model: name, at, r, label, use, ...more }); }
+
+function newMorning() {
+  time = START; things = []; shots = []; held = null; ending = null; sleep = 0; flash = 1; beep = 0;
+  me = { x: 3.6, y: 0.85, z: -4, vy: 0, yaw: -0.85, tilt: -0.05, step: 0, inBed: true, snoozes: 0, dressed: false, bike: false, milk: 0, pancakes: 0, cones: 0, jumps: 0, wheelies: 0, low: 0, out: false, rang: false };
+  const end = id => () => finish(id);
+  // Bedroom
+  addItem('alarm', 1.55, 0.7, -2.65, 0.9);
+  addItem('homework', -3.4, 0.85, -4.3);
+  add('bed', null, [3.6, 0.9, -2.2], 1, 'Get back in bed', () => {
+    if (me.out) return finish('backtobed');
+    if (thing('grandma')) return say('Grandma: "Are you REALLY sick?"');
+    if (held) addItem(held, me.x, 0.05, me.z);
+    held = 'thermometer';
+    add('grandma', 'grandma', [-0.5, 0, 0.2], 0.8, 'Cough at Grandma', end('soup'), { high: 1.1, face: true, wants: { sock: ['Give Grandma the stinky sock', end('sweater')] } });
+    say('Grandma: "Oh no, are you sick? Hold this thermometer. If it gets HOT, no school!"', 7); tone(500, 300, 0.4, 'triangle', 0.1);
+  });
+  add('under', null, [2.55, 0.25, -2.4], 0.6, 'Look under the bed', () => { goTo(0, -64.5, 0); say('It is HUGE under here! Somebody is staring at you.'); });
+  add('closet', null, [-4.1, 1.3, 3.2], 0.9, 'Get dressed', () => { if (me.dressed) return say('You are already dressed. Looking good!'); me.dressed = true; time += 1; say('You are dressed!'); tune([520, 660, 780], 0.08); });
+  add('window', null, [-4.9, 1.9, 0], 1, 'Look out the window', () => say('A raccoon is walking around out there. Hi, raccoon!'), { wants: {
+    any: ['Throw it out the window', item => { if (thing('raccoon')) return false; say(`BONK! The ${ITEMS[item]} hits a raccoon. He climbs in. He wants to talk.`, 6); tone(900, 100, 0.3); addRaccoon(); }] } });
+  add('lamp', 'lamp', [0, 0, -4.4], 0.5, 'Touch the lamp', () => say('Ouch! This lamp is really hot.'), { high: 1.5, wants: { thermometer: ['Warm up the thermometer', end('lava')] } });
+  if (ALL.every(e => e === SECRET || found.has(e))) add('gold', 'gold', [-1.7, 0, -4.9], 0.9, 'Open the GOLDEN DOOR', end(SECRET), { high: 1.2 });
+  add('tv', 'tv', [3.5, 0.5, 4.55], 0.7, 'Watch a cartoon', () => {
+    me.shows = (me.shows || 0) + 1; time += 4; tune([600, 800, 700, 900], 0.09);
+    if (me.shows >= 4) return finish('potato');
+    say(['The cartoon is about a duck who is a king. Pretty good!', 'Just one more. You feel a little bit round.', 'Your skin is turning brown. Is that... dirt?'][me.shows - 1]);
+  }, { high: 0.45, yaw: Math.PI });
+  // Kitchen
+  add('fridge', null, [3.9, 1.3, 12.8], 0.8, 'Open the noisy fridge', end('penguin'));
+  add('pancakes', 'stack', [2.8, 0.9, 9], 0.45, 'Eat a pancake', () => {
+    me.pancakes++; time += 1; tone(200, 120, 0.12, 'triangle', 0.15);
+    if (me.pancakes >= PANCAKES) return finish('ball');
+    say(['Yum!', 'Yum yum!', 'You are getting full.', 'Your tummy is round.', 'Your shirt is tight.', 'You feel like a balloon...', 'You are REALLY round.'][me.pancakes - 1], 2);
+    thing('pancakes').tall = 1 - me.pancakes / PANCAKES;
+  }, { high: 0.25, wants: { sock: ['Put a sock on it', () => { say('Gross! You eat it anyway.'); }] } });
+  addItem('toast', 2.8, 0.9, 10.4);
+  add('milk', 'milk', [-4.2, 1, 10], 0.4, 'Drink the green milk', () => {
+    me.milk++; tone(150, 400, 0.3, 'sine', 0.15);
+    if (me.milk >= 4) return finish('giant');
+    say(['GLORP. Your tummy is full of bubbles. Better NOT jump!', 'Your hair feels taller.', 'Your head is almost at the ceiling!'][me.milk - 1]);
+  }, { high: 0.25, wants: { toast: ['Dunk your toast in it', end('toastzilla')] } });
+  add('phone', 'phone', [-4.2, 1, 8.3], 0.4, 'Call school', end('pizza'), { yaw: Math.PI / 2 });
+  // Outside
+  add('trashcan', 'trashcan', [-3.4, 0, 15.6], 0.6, 'Look in the trash can', () => { if (me.friend) return finish('trash'); say('It has rocket fins. A note says: "PROPERTY OF GARY. FRIENDS ONLY."'); }, { high: 0.6 });
+  add('bike', 'bike', [2.6, 0, 17], 0.7, 'Ride your bike', () => { getOn(); }, { high: 0.6, yaw: 0.4 });
+  add('bus', 'bus', [2.3, 0, 30], 2.4, 'Ride the school bus', () => { goTo(0, 80, 0); time += 2; say('VROOM! The bus drops you off at school.'); }, { high: 1.4, reach: 5 });
+  add('ship', 'alienbus', [-11, 0.5, 34], 2, 'Get on the purple bus', () => { goTo(-100, -4.6, 0); say('Everyone here has three eyes. The driver says, "BLORP BLORP."'); }, { high: 1, reach: 5, hover: true });
+  add('dog', 'dog', [-4.8, 0, 42], 0.6, 'Pet the dog', () => { say('Good dog! He is looking around for homework... or a stick.'); tone(300, 500, 0.12, 'sawtooth', 0.08); }, { high: 0.5, face: true, wants: {
+    homework: ['Give the dog your homework', end('smartdog')], alarm: ['Give the dog the alarm clock', end('watchdog')], stick: ['Play fetch', end('wizard')], toast: ['Feed the dog', () => say('The dog eats your toast. The birds look sad.')] } });
+  [[5.6, 33], [6.3, 33.8], [5.3, 34.4], [6.6, 32.6], [6, 35]].forEach(([x, z], i) => add('bird' + i, 'bird', [x, 0, z], 0.6, 'Talk to the birds', () => say('"SQUAWK!" They want breakfast.'), { yaw: i * 2, high: 0.2, hop: i, wants: { toast: ['Share your toast', end('seagulls')], alarm: ['Give the birds the alarm clock', end('earlybird')] } }));
+  add('truck', 'truck', [7.4, 0, 50], 0.1, '', null);
+  add('baker', 'baker', [6.95, 0.75, 49.7], 0.1, '', null, { yaw: -Math.PI / 2 });
+  add('cones', 'cone', [5.95, 1.27, 50.4], 0.45, 'Eat free ice cream', () => {
+    me.cones++; tone(700, 1000, 0.12, 'triangle', 0.14);
+    if (me.cones >= 5) return finish('brainfreeze');
+    say(['Yum! "Eat as much as you want!" says the ice cream man.', 'So good! Your teeth feel cold.', 'Your nose is turning blue.', 'Your brain says "BRRRR."'][me.cones - 1], 3);
+  }, { high: 0.3, wants: { shovel: ['Use the shovel as a spoon', end('scoop')] } });
+  add('hat', 'hat', [5.95, 1.27, 48.9], 0.4, 'Try on the ice cream hat', end('boss'), { high: 0.15 });
+  add('mailbox', 'mailbox', [4.8, 0, 22.5], 0.7, 'Mail yourself to school', end('mailed'), { high: 0.8, yaw: -Math.PI / 2 });
+  // These ones need a few clicks. The last word in each list is what you see just before the ending
+  const again = (id, name, at, r, label, words, ending, more) => {
+    let n = 0;
+    add(id, name, at, r, label, () => {
+      n++; tone(300 + n * 120, 500 + n * 120, 0.2, 'triangle', 0.12); if (n > words.length) return finish(ending);
+      say(words[n - 1], 3); if (more.grow) thing(id).size = 1 + n * more.grow;
+    }, more);
+  };
+  again('hydrant', 'hydrant', [-4.7, 0, 29], 0.5, 'Twist the red thing', ['It is stuck. Squeak!', 'It is shaking...', 'It is rumbling! Better stand back!'], 'geyser', { high: 0.5 });
+  again('balloons', 'balloons', [-8, 0, 53.5], 0.8, 'Take a free balloon', ['A balloon! It is pulling on your arm.', 'Two balloons!', 'Three! You are on your tippy toes.', 'Four! Your feet are not touching the ground...'], 'balloons', { high: 1.4 });
+  again('climb', null, [-10, 1.3, 71], 0.7, 'Climb the tree', ['You climb up a little. You hear tiny voices.', 'You climb higher. "Who is that?" says a tiny voice.', 'So high! Somebody throws a nut at you.'], 'squirrel', {});
+  again('castle', 'castle', [-28, 0.03, 65], 0.9, 'Build a sand castle', ['Nice! It has four towers.', 'Bigger! It has a kitchen now.', 'BIGGER! It has a swimming pool.', 'You could LIVE in here...'], 'sandcastle', { high: 0.5, grow: 0.25 });
+  add('snail', 'snail', [-18, 0, 70], 0.6, 'Ride the snail', end('snail'), { high: 0.4, yaw: 1 });
+  add('hoop', 'hoop', [8, 0, 87], 0.35, '', null, { high: 2.4, yaw: Math.PI, wants: { any: ['', end('slamdunk')] } });
+  // Doorbells
+  [[7.36, 26, 'A voice says, "Nobody is home!" Hmm.'], [7.36, 40, ''], [7.36, 64, 'A cat looks out of the window. The cat shakes its head.'], [7.36, 76, 'Somebody yells, "You are LATE! Go to school!"'], [-7.36, 22, 'Nobody answers. You hear somebody say "blorp."']].forEach(([x, z, words], i) =>
+    add('bell' + i, null, [x, 1.2, z], 0.7, 'Ring the doorbell', () => { if (!words) return finish('bears'); tune([800, 600], 0.2); say('Ding dong! ' + words); }));
+  // Park
+  add('swing', 'swing', [-10, 2.35, 78], 0.8, 'Swing', () => {
+    const s = thing('swing'); me.swings = (me.swings || 0) + 1; s.swing = me.swings * 0.3; s.label = 'Swing HIGHER'; tone(250, 350 + me.swings * 150, 0.4, 'sine', 0.12);
+    if (me.swings >= 5) return finish('yesterday');
+    say(['Wheee!', 'Higher! You can see your house!', 'HIGHER! You can see the ocean!', 'You are almost upside down!'][me.swings - 1], 2);
+  }, { high: -1.5 });
+  addItem('stick', -14.5, 0.03, 50, 1);
+  addItem('shovel', -23, 0.03, 63.5, 2);
+  add('dirt', 'dirt', [-23, 0, 68], 0.9, 'Look at the dirt', () => say('Soft dirt. Something is snoring down there. If only you had a shovel...'), { high: 0.2, wants: { shovel: ['DIG!', end('dig')], toast: ['Plant your toast', end('toasttree')] } });
+  add('duck', 'duck', [-15, 0, 60], 0.6, 'Talk to the duck', () => say('He is wearing a crown. He says, "Quack. Get DOWN before your king."'), { high: 0.4, face: true, size: 1.5, wants: { toast: ['Give the king your toast', end('chef')], antenna: ['Give the king the alien hat', end('spaceduck')] } });
+  add('sign', 'sign', [4.2, 0, 84], 0.8, 'Read the sign', end('saturday'), { high: 1.35, yaw: Math.PI, size: 1.2 });
+  // School
+  add('mustache', 'mustache', [-3, 0.87, 96], 0.45, 'Put on a fake mustache', end('teacher'), { yaw: Math.PI / 2 });
+  add('mic', 'mic', [-3, 0.87, 95.35], 0.35, 'Talk on the loudspeaker', end('noschool'), { high: 0.25 });
+  add('locker', null, [3, 1.2, 99.25], 0.5, 'Hide in the green locker', end('locker'));
+  add('rainbow', null, [-3.4, 1.3, 104], 0.9, 'Open the rainbow door', end('tiny'));
+  add('class', null, [0, 1.3, 111.8], 1, 'Go to class', goToClass, { wants: { antenna: ['Go to class in the alien hat', end('newkid')] } });
+  add('wetsign', 'wetsign', [-2.9, 0, 107], 0.5, 'Read the yellow sign', () => say('It says: "SLIPPERY! DO NOT WALK IN THE PUDDLE."'), { high: 0.45, yaw: 2.6 });
+  // Under the bed
+  again('bunny', 'bunny', [-3.6, 0, -61], 0.45, 'Pet the dust bunny', ['It sneezes. Now there are two! Where did the other one go?', 'It sneezes again. You hear a LOT of little feet.'], 'bunnies', { high: 0.25, face: true, size: 1.2 });
+  add('monster', 'monster', [0, 0, -58], 1.1, 'Talk to the monster', () => { say('"HUNGRY. WANT SOCK."'); tone(120, 60, 0.6, 'sawtooth', 0.12); }, { high: 1.1, face: true, wants: { sock: ['Feed it a stinky sock', end('sockking')], alarm: ['Feed it the alarm clock', end('monsterschool')], any: ['Feed the monster', item => { say(`"BLEH. ${ITEMS[item].toUpperCase()} IS YUCKY." It spits it out.`); return false; }] } });
+  addItem('sock', 2.6, 0.05, -61.5, 1);
+  add('tinydoor', 'tinydoor', [4.6, 0, -54.15], 0.7, 'Squeeze through the tiny door', () => { goTo(100, -3.8, 0); say('This is the TEACHERS\' ROOM! It is a dance party! Jump to the beat!'); }, { high: 0.5 });
+  add('back', null, [0, 0.6, -65.9], 0.9, 'Crawl back out', () => goTo(0.5, -1.2, 0));
+  // Teachers' room
+  [['teacher', 97.5, 0], ['principal', 100.5, 2], ['teacher', 103, -1.5], ['baker', 98.5, 3]].forEach(([m, x, z], i) => add('dancer' + i, m, [x, 0, z], 0.6, 'Say hi', () => say('"SHHH! Do not tell the kids! Now JUMP!"'), { high: 1, dance: i, wants: { homework: ['Hand in your homework', end('boringparty')] } }));
+  add('disco', 'disco', [100, 3.3, 0], 0.6, 'Look at the disco ball', () => say('So shiny! It rattles. Is there something inside? If only you had a stick...'), { size: 0.45, spin: 2, wants: { stick: ['WHACK it with the stick', end('pinata')] } });
+  add('mug', 'mug', [104, 0.9, 2.25], 0.3, 'Drink the teacher juice', end('coffee'), { high: 0.15, yaw: Math.PI });
+  add('donuts', 'donuts', [104.6, 0.9, 3], 0.6, 'Eat the secret donut', end('donut'), { yaw: Math.PI / 2 });
+  add('exit', null, [98, 1.2, 4.9], 0.9, 'Sneak out to the hallway', () => goTo(0, 92, 0));
+  // Purple bus
+  [[-101.4, -2.6], [-98.6, 0], [-101.4, 1.5]].forEach(([x, z], i) => add('alien' + i, 'alien', [x, 0, z], 0.6, 'Say hello', () => { say(['"Blorp?"', '"BLORP! Sit, sit!"', '"Blorp blorp. Do not touch the red button."'][i]); tone(400, 900, 0.2, 'sine', 0.1); tone(900, 300, 0.2, 'sine', 0.1, 0.2); }, { high: 1, face: true, hop: i, wants: { sock: ['Trade your stinky sock', end('fashion')], homework: ['Show the alien your homework', end('map')] } }));
+  add('seat', 'seat', [-98.6, 0, -2.6], 0.7, 'Sit down', end('alienschool'), { high: 0.5, yaw: -Math.PI / 2 });
+  addItem('antenna', -101.3, 0.05, 3.6);
+  add('button', 'button', [-100, 1.25, 4.95], 0.5, 'Press the red button', end('moonbus'));
+  add('leave', null, [-100, 1.2, -5.9], 0.9, '"Sorry, wrong bus!"', () => goTo(-7.5, 34, Math.PI / 2));
+}
+function addRaccoon() {
+  add('raccoon', 'raccoon', [-3.2, 0, 0], 0.6, 'Say sorry to the raccoon', () => {
+    if (me.friend) return say('Gary: "I am good at homework! And you can use my rocket. It is by the front door."', 6);
+    me.friend = true; thing('raccoon').label = 'Talk to Gary'; tune([500, 700, 900], 0.1);
+    say('He forgives you! His name is Gary. Gary: "Need help with homework? Or a ride? My rocket is out front!"', 7);
+  }, { high: 0.6, face: true, wants: { homework: ['Give Gary your homework', () => finish('gary')], any: ['Throw it at the raccoon', () => finish('twin')] } });
+}
+function goToClass() {
+  if (!me.dressed) return finish('pajamas');
+  if (time > BELL) return finish('run');
+  finish(time < EARLY ? 'early' : 'ontime');
+}
+function getOn() { me.bike = true; remove('bike'); me.wheelies = 0; tone(1200, 1200, 0.1, 'sine'); tone(1200, 1200, 0.15, 'sine', 0.06, 0.15); say(usingTouch ? 'Zoom! Tap to get off.' : 'Zoom! Click to get off.', 3); }
+function getOffBike() {
+  if (!me.bike) return;
+  me.bike = false;
+  add('bike', 'bike', [me.x + Math.cos(me.yaw) * 0.9, 0, me.z - Math.sin(me.yaw) * 0.9], 0.7, 'Ride your bike', getOn, { high: 0.6, yaw: me.yaw });
+}
+
+/* ===== THINGS YOU DO ===== */
+const eye = () => [me.x, me.y + (me.inBed ? 0.35 : 1.55 - me.low * 0.8 + (me.bike ? 0.15 : 0)), me.z];
+const forward = () => [Math.sin(me.yaw) * Math.cos(me.tilt), Math.sin(me.tilt), Math.cos(me.yaw) * Math.cos(me.tilt)];
+const middle = t => [t.at[0], t.at[1] + (t.high || 0.12), t.at[2]];
+function lookingAt() {   // finds what is behind the dot in the middle of the screen
+  const a = eye(), f = forward();
+  let best = null, near = 99;
+  for (const t of things) {
+    if (!t.use) continue;
+    const m = middle(t), d = [m[0] - a[0], m[1] - a[1], m[2] - a[2]], along = dot(d, f), far = Math.hypot(...d);
+    const miss = Math.sqrt(Math.max(0, far * far - along * along));
+    if (along < 0 || far - t.r > (t.reach || REACH) - 0.4 || miss > t.r) continue;
+    const score = along + miss * 2;
+    if (score < near && !blocked(a, f, along - t.r - 0.25)) { near = score; best = t; }
+  }
+  return best;
+}
+function blocked(a, f, far) {   // is there a wall in the way?
+  for (let d = 0.2; d < far; d += 0.12) { const x = a[0] + f[0] * d, y = a[1] + f[1] * d, z = a[2] + f[2] * d; if (walls.some(w => x > w.x0 && x < w.x1 && z > w.z0 && z < w.z1 && y < w.top && y > w.bottom)) return true; }
+  return false;
+}
+const wish = (t, item) => item && t.wants && (t.wants[item] || t.wants.any);
+function give(t) {   // hands over what you are holding
+  const item = held; held = null;
+  if (wish(t, item)[1](item) === false && !ending) { held = item; }
+}
+function click() {
+  if (mode !== 'play') return;
+  if (me.inBed) return snooze();
+  const t = lookingAt();
+  if (t && wish(t, held)) return give(t);
+  if (t) return t.use();
+  if (held) return throwIt();
+  if (me.bike) getOffBike();
+}
+function snooze() {
+  me.snoozes++; sleep = 1.6; time += 9; tone(300, 100, 0.8, 'sine', 0.1);
+  if (me.snoozes >= 3) return finish('future');
+  say(me.snoozes === 1 ? 'Zzzzz... BEEP! The alarm is back, and it sounds angry.' : 'Zzzzz... BEEP!! The alarm is FURIOUS. This is your last chance.');
+}
+function getUp() { Object.assign(me, { inBed: false, x: 0.6, y: 0, z: -1.6, tilt: 0 }); say('You are up! You are wearing pajamas. School is out the door and down the street.', 6); }
+function throwIt() {
+  const a = eye(), f = forward();
+  shots.push({ item: held, x: a[0] + f[0] * 0.4, y: a[1] - 0.1, z: a[2] + f[2] * 0.4, vx: f[0] * 11, vy: f[1] * 11 + 2.5, vz: f[2] * 11, turn: 0 });
+  held = null; tone(300, 700, 0.12, 'triangle', 0.1);
+}
+function jump() {
+  if (mode !== 'play') return;
+  if (me.inBed) return getUp();
+  if (me.y > floorAt(me.x, me.z) + 0.02) return;
+  me.vy = JUMP; tone(260, 560, 0.15, 'triangle', 0.1);
+  if (me.milk) return finish('burp');
+  if (me.y > 0.7 && me.x > 2.6 && me.x < 5 && me.z > -5 && me.z < -0.9) {   // you are on the bed
+    me.boings = (me.boings || 0) + 1; if (me.boings >= 4) return finish('boing');
+    say(['Boing!', 'BOING! Your head touches the ceiling.', 'BOOOING! The ceiling is cracking!'][me.boings - 1], 2);
+  }
+  if (!me.bike && near(-2.6, 54, 1.1)) return finish('gator');
+  if (me.bike) { me.wheelies++; if (me.wheelies >= 3) return finish('circus'); say(me.wheelies === 1 ? 'WHEELIE!' : 'BIGGER WHEELIE! People are watching!', 2); }
+  if (where() === 'ship') { me.hops = (me.hops || 0) + 1; if (me.hops >= 4) return finish('kangaroo'); say(['The aliens gasp. "BLORP?!"', 'They are all looking at you.', 'One of them is writing this down.'][me.hops - 1], 2); }
+  if (where() === 'lounge') { me.jumps++; if (me.jumps >= 5) return finish('dance'); say(['Nice moves!', 'The teachers are clapping!', 'You are on fire!', 'ONE MORE TIME!'][me.jumps - 1], 2); }
+}
+
+function finish(id) {
+  if (ending) return;
+  ending = id; endTime = 0; mode = 'ending'; flash = 1;
+  const [, name, text] = ENDINGS[id], isNew = !found.has(id);
+  found.add(id); save();
+  $('hud').hidden = true; $('ending').hidden = false; $('new').hidden = !isNew;
+  $('end-name').textContent = 'Ending: ' + name; $('end-text').textContent = text;
+  $('end-more').textContent = `${found.size} of ${ALL.length} endings found. ${usingTouch ? 'Tap' : 'Click'} to wake up again!`;
+  tune(isNew ? [523, 659, 784, 1047, 784, 1047] : [392, 330, 262], 0.14);
+  if (isNew) for (let i = 0; i < 45; i++) {
+    const c = document.createElement('i'); c.className = 'confetti'; c.onanimationend = () => c.remove();
+    c.style.cssText = `left:${Math.random() * 100}%;background:${['#ffd23f', '#e8413c', '#4db5ff', '#6cdf6c', '#ff9ecb'][i % 5]};animation-delay:${Math.random()}s;pointer-events:none`;
+    $('game').append(c);
+  }
+}
+function play() {   // starts a new morning, or goes back to the one you paused
+  wakeSound();
+  if (mode !== 'paused') { newMorning(); say(usingTouch ? 'BEEP! BEEP! Tap to snooze. Walk to get out of bed.' : 'BEEP! BEEP! Click to snooze. Walk to get out of bed.', 7); }
+  mode = 'play'; $('menu').hidden = true; $('ending').hidden = true; $('hud').hidden = false; $('jump').hidden = $('duck').hidden = $('pause-touch').hidden = !usingTouch;
+  grabMouse();
+}
+function pause() {
+  if (mode !== 'play') return;
+  mode = 'paused'; for (const k in keys) keys[k] = false;
+  $('menu-name').textContent = 'Paused'; $('menu-text').textContent = 'The clock is waiting for you.'; $('start').textContent = 'Keep going'; $('menu').hidden = false; showMenuWords();
+  if (locked()) document.exitPointerLock();
+}
+
+/* ===== MOVING AROUND ===== */
+const floorAt = (x, z) => walls.reduce((h, w) => w.bottom < 0.1 && w.top <= me.y + 0.12 && w.top > h && x > w.x0 && x < w.x1 && z > w.z0 && z < w.z1 ? w.top : h, 0);
+function keepOut(r = 0.35) {   // pushes you out of walls
+  for (const w of walls) {
+    if (me.y >= w.top - 0.12 || w.bottom > me.y + 1.7) continue;
+    const nx = clamp(me.x, w.x0, w.x1), nz = clamp(me.z, w.z0, w.z1), dx = me.x - nx, dz = me.z - nz, d = Math.hypot(dx, dz);
+    if (d >= r) continue;
+    if (d > 0.0001) { me.x = nx + dx / d * r; me.z = nz + dz / d * r; continue; }
+    const out = [me.x - w.x0, w.x1 - me.x, me.z - w.z0, w.z1 - me.z], i = out.indexOf(Math.min(...out));   // you are inside: take the shortest way out
+    if (i === 0) me.x = w.x0 - r; else if (i === 1) me.x = w.x1 + r; else if (i === 2) me.z = w.z0 - r; else me.z = w.z1 + r;
+  }
+}
+const near = (x, z, far) => Math.hypot(me.x - x, me.z - z) < far;   // are you close to this spot?
+function movePlayer(dt) {
+  let side = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), ahead = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
+  if (thumb.id !== null) { side = thumb.x; ahead = -thumb.y; }
+  if (me.inBed) { if ((side || ahead) && sleep <= 0.5) getUp(); return; }
+  const down = keys.KeyC || keys.ShiftLeft || keys.duck;
+  me.low += clamp((down ? 1 : 0) - me.low, -dt * 6, dt * 6);
+  const speed = (me.bike ? BIKE : WALK) * (1 - me.low * 0.5), l = Math.max(1, Math.hypot(side, ahead)), s = Math.sin(me.yaw), c = Math.cos(me.yaw);
+  me.x += (s * ahead - c * side) / l * speed * dt; me.z += (c * ahead + s * side) / l * speed * dt;
+  me.still = side || ahead ? 0 : (me.still || 0) + dt;
+  if (side || ahead) me.step += dt * (me.bike ? 5 : 10);
+  me.vy -= GRAVITY * dt; me.y += me.vy * dt;
+  const ground = floorAt(me.x, me.z); if (me.y < ground) { me.y = ground; me.vy = 0; }
+  keepOut();
+}
+function update(dt) {
+  time += dt / SECONDS_PER_MINUTE;
+  const bus = thing('bus'); bus.at[2] = 52 - Math.cos(clock * 0.13) * 23; busWall.z0 = bus.at[2] - 3.6; busWall.z1 = bus.at[2] + 3.6; bus.yaw = Math.sin(clock * 0.13) >= 0 ? 0 : Math.PI;
+  movePlayer(dt);
+  if (ending) return;
+  if (me.inBed) { beep -= dt; if (beep < 0) { beep = 1; for (let i = 0; i < 3; i++) tone(1100, 1100, 0.09, 'square', 0.03 + me.snoozes * 0.02, i * 0.14); } }
+  const here = where();
+  if (here === 'town' && me.z > 15 && !me.out) { me.out = true; say('You made it outside! School is at the end of the street.'); }
+  if (me.bike && (me.z < 14.8 || me.z > 88.5)) { getOffBike(); say('No bikes inside!', 2); }
+  if (here === 'town' && Math.abs(me.x + 2) < 1.2 && Math.abs(me.z - 69) < 1.9) { if (me.bike) return finish('cloud'); if (!me.ramp) { me.ramp = true; say('A ramp! It is pointing at the sky. You would need something fast.'); } }
+  const pond = Math.hypot((me.x + 22) / 5, (me.z - 48) / 4);   // 0 is the middle of the pond, 1 is the edge
+  if (pond < 0.45) return finish(me.bike ? 'submarine' : 'fish');
+  if (pond < 1 && !me.wet) { me.wet = true; say('Splash! It gets deeper in the middle. Something is swimming there.'); }
+  if (!me.bike && near(-2.6, 54, 1.1) && !me.lid) { me.lid = true; say('This lid is wobbly. Something is growling down there.'); }
+  const onStand = me.y > 0.5 && me.x > -9.1 && me.x < -7.3 && me.z > 64.1 && me.z < 65.9;
+  if (near(-8.2, 65, 2.6) && !me.stand) { me.stand = true; say('The stone stand says: "STATUE WANTED. MUST NOT MOVE."'); }
+  if (!onStand || me.vy > 0) me.still = 0;
+  else if (me.still > 5) return finish('statue');
+  else if (me.still > 1 && sayTimer < 0.1) say('Do not move...', 1);
+  if (near(-2.2, 108.3, 0.8)) return finish('slide');
+  me.dogTime = me.low > 0.8 && near(-4.8, 42, 3) ? (me.dogTime || 0) + dt : 0;   // how long you have been acting like a dog
+  if (me.dogTime > 1.5) return finish('gooddog');
+  if (near(8, 85, 4.5) && !me.hoop) { me.hoop = true; say('A basketball hoop! No ball, though. You could throw something else...'); }
+  const duck = thing('duck'); if (me.low > 0.8 && Math.hypot(me.x - duck.at[0], me.z - duck.at[2]) < 4) return finish('duck');
+  if (here === 'lounge') { beep -= dt; if (beep < 0) { beep = 0.24; me.beat = (me.beat || 0) + 1; tone([110, 0, 165, 110, 131, 0, 196, 165][me.beat % 8] || 55, 55, 0.18, 'sawtooth', 0.05); } }
+  if (time > BELL && !me.rang) { me.rang = true; for (let i = 0; i < 14; i++) tone(i % 2 ? 900 : 1150, 1000, 0.09, 'square', 0.05, i * 0.08); say('RIIIIING! The bell! You are LATE!'); }
+  if (time > BELL && here === 'town' && me.z > 91 && !thing('principal')) {
+    add('principal', 'principal', [0, 0, 102.5], 0.8, 'Tell the principal the truth', () => finish('truth'), { high: 1.1, face: true, wants: { antenna: ['"Aliens took me!"', () => finish('aliens')], sock: ['Give the principal a stinky sock', () => finish('newprincipal')], homework: ['Show the principal your homework', () => finish('mountain')], alarm: ['"My clock says 8:00!"', () => finish('timefix')] } });
+    say('The principal: "You are LATE! What happened?"', 6);
+  }
+  for (const s of shots) {
+    s.vy -= GRAVITY * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; s.turn += dt * 9;
+    for (const t of things) {
+      if (!wish(t, s.item)) continue;
+      const m = middle(t);
+      if (Math.hypot(s.x - m[0], s.y - m[1], s.z - m[2]) < t.r + 0.2 && !s.done && wish(t, s.item)[1](s.item) !== false) s.done = true;
+      if (ending) return;
+    }
+    if (s.done) continue;
+    const w = walls.find(w => s.x > w.x0 && s.x < w.x1 && s.z > w.z0 && s.z < w.z1 && s.y < w.top && s.y > w.bottom);
+    if (w) { if (s.y > w.top - 0.35 && s.vy < 0) { s.done = true; addItem(s.item, s.x, w.top, s.z, s.turn); } else { s.x -= s.vx * dt * 2; s.z -= s.vz * dt * 2; s.vx *= -0.2; s.vz *= -0.2; } }
+    else if (s.y < 0.05) { s.done = true; addItem(s.item, s.x, 0.05, s.z, s.turn); tone(150, 80, 0.08, 'triangle', 0.1); }
+  }
+  shots = shots.filter(s => !s.done);
+}
+
+/* ===== DRAWING THE GAME ===== */
+function drawThing(t) {
+  if (!t.model || Math.abs(t.at[0] - me.x) > 60 || Math.abs(t.at[2] - me.z) > 95) return;
+  let [x, y, z] = t.at, yaw = t.yaw || 0, roll = 0; const pitch = t.swing ? Math.sin(clock * 3) * t.swing : 0; const size = t.size || 1;
+  if (t.face) { yaw = Math.atan2(me.x - x, me.z - z); y += Math.abs(Math.sin(clock * 3 + x)) * 0.04; }
+  if (t.hop !== undefined) y += Math.max(0, Math.sin(clock * 5 + t.hop * 2)) * 0.12;
+  if (t.hover) y += Math.sin(clock * 1.5) * 0.2;
+  if (t.spin) yaw = clock * t.spin;
+  if (t.dance !== undefined) { yaw = clock * 1.5 + t.dance; roll = Math.sin(clock * 8 + t.dance) * 0.18; y += Math.abs(Math.sin(clock * 8 + t.dance)) * 0.25; }
+  if (t.item === 'alarm' && me.inBed) roll = Math.sin(clock * 50) * 0.12;
+  if (t === aimed) y += 0.03 + Math.sin(clock * 6) * 0.02;
+  put(get(t.model), place(x, y, z, yaw, pitch, roll, size, size * (t.tall || 1), size));
+  if (t.high && t.at[1] < 0.1) shadow(x, z, t.r * 0.8);
+}
+let arms;
+function drawHands() {   // your sleeves, what you are holding, and the bike
+  gl.clear(gl.DEPTH_BUFFER_BIT);
+  gl.uniformMatrix4fv(u.uView, false, place(0, 0, 0)); gl.uniform3f(u.uEye, 0, 0, 0);
+  arms = arms || ['#8fc7ff', '#e8413c'].map(c => model([can, c, [0, 0, 0.25], [0.075, 0.25, 0.075], [0, Math.PI / 2, 0]], [ball, '#e0a878', [0, 0, -0.03], [0.08, 0.075, 0.09]]));
+  const arm = arms[me.dressed ? 1 : 0], bob = Math.sin(me.step) * 0.015;
+  if (me.bike) {
+    built.bars = built.bars || model([can, '#24303a', [0, 0, 0], [0.03, 0.42, 0.03], [0, 0, Math.PI / 2]], [can, '#e23b2e', [0, -0.3, -0.05], [0.035, 0.3, 0.035]], ...both(s => [can, '#e23b2e', [0.42 * s, 0, 0], [0.04, 0.08, 0.04], [0, 0, Math.PI / 2]]));
+    const up = clamp(me.y * 0.4, 0, 0.3); put(built.bars, place(0, -0.42 + bob + up, -0.75)); for (const s of [-1, 1]) put(arm, place(0.4 * s, -0.4 + bob + up, -0.72, 0.2 * s, 0.2));
+  } else put(arm, place(0.36, -0.36 + bob, -0.62, 0.25, 0.25));
+  if (held) put(get(held), place(me.bike ? 0.2 : 0.33, -0.32 + bob, -0.72, held === 'homework' ? 0.2 : 2.9, held === 'homework' ? 0.9 : 0.1, 0, held === 'shovel' || held === 'stick' ? 0.6 : 0.8));
+}
+function drawEnding() {
+  const [, , , sky, set] = ENDINGS[ending], t = endTime, tall = canvas.clientHeight > canvas.clientWidth;
+  aimCamera([Math.sin(t * 0.4) * 1.3, 1.9, tall ? -9 : -5.2], [-Math.sin(t * 0.4) * 1.3, -1.7, tall ? 9 : 6.2]);
+  startPicture(sky);
+  const ground = SKIES[sky][3]; built[ground] = built[ground] || model([can, ground, [0, -0.5, 0], [60, 0.5, 60]]); put(built[ground], place(0, 0, 0));
+  set.forEach(([name, x, z, size = 1, move = '', y = 0], i) => {
+    let yaw = Math.PI, pitch = 0, roll = 0, up = y; const b = t * 5 + (y ? 0 : i);
+    if (move === 'bounce') up += Math.abs(Math.sin(b)) * 0.2;
+    if (move === 'float') up += Math.sin(t * 2) * 0.12;
+    if (move === 'shake') roll = Math.sin(t * 35) * 0.06;
+    if (move === 'spin') yaw += t * 1.6;
+    if (move === 'roll') { pitch = t * 3; x = Math.sin(t) * 2; }
+    if (move === 'run') { up += Math.abs(Math.sin(t * 9)) * 0.13; roll = Math.sin(t * 9) * 0.1; }
+    if (move === 'dance') { yaw += Math.sin(t * 3 + i) * 0.9; roll = Math.sin(t * 7 + i) * 0.2; up += Math.abs(Math.sin(t * 7 + i)) * 0.3; }
+    if (move === 'faint') pitch = -smooth(t - 0.7) * 1.45;
+    put(get(name), place(x, up, z, yaw, pitch, roll, size)); if (sky !== 'space') shadow(x, z, 0.5 * size, 0.02);
+  });
+  drawGlass();
+}
+function drawHud(dt) {
+  aimed = me.inBed ? null : lookingAt();
+  const w = aimed && wish(aimed, held), words = me.inBed ? 'Snooze' : w ? w[0] : aimed ? aimed.label : held ? 'Throw the ' + ITEMS[held] : '';
+  if ($('aim').textContent !== words) $('aim').textContent = words;
+  $('dot').className = aimed || me.inBed ? 'on' : '';
+  const m = Math.floor(time), late = time > BELL, text = `${Math.floor(m / 60) % 12 || 12}:${String(m % 60).padStart(2, '0')}${late ? ' LATE!' : ''}`;
+  if ($('clock').textContent !== text) { $('clock').textContent = text; $('clock').className = late ? 'late' : ''; $('found').textContent = `${found.size} / ${ALL.length} endings`; }
+  sayTimer -= dt; if (sayTimer < 0) $('say').style.opacity = 0;
+  sleep = Math.max(0, sleep - dt); $('sleep').style.opacity = clamp(sleep, 0, 1);
+}
+
+/* ===== CONTROLS ===== */
+let usingTouch = matchMedia('(pointer: coarse)').matches, cannotLock = false;
+const locked = () => document.pointerLockElement === canvas;
+function grabMouse() {
+  if (usingTouch || locked()) return;
+  if (!canvas.requestPointerLock) { cannotLock = true; return; }
+  try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => { cannotLock = true; }); } catch { cannotLock = true; }   // if it says no, you can still drag to look
+}
+const turnHead = (dx, dy, speed) => { me.yaw -= dx * speed; me.tilt = clamp(me.tilt - dy * speed, -1.4, 1.4); };
+document.addEventListener('pointerlockchange', () => { if (locked()) cannotLock = false; else pause(); });
+addEventListener('blur', pause);
+addEventListener('keydown', e => {
+  if (!$('book').hidden) { if (e.code === 'Escape') closeBook(); return; }
+  if (mode === 'play' && ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+  if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (mode === 'ending') { if (endTime > 1.2 && ['Space', 'KeyE', 'Enter'].includes(e.code)) play(); return; }
+  if (mode !== 'play') return;
+  keys[e.code] = true;
+  if (e.code === 'Space') jump();
+  if (e.code === 'KeyE') click();
+  if (e.code === 'KeyP' || e.code === 'Escape') pause();
+});
+addEventListener('keyup', e => { keys[e.code] = false; });
+document.addEventListener('mousemove', e => { if (mode === 'play' && !usingTouch && (locked() || e.buttons)) turnHead(clamp(e.movementX, -200, 200), clamp(e.movementY, -200, 200), MOUSE_SPEED); });
+document.addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && !usingTouch) { usingTouch = true; showMenuWords(); if (mode === 'play') $('jump').hidden = $('duck').hidden = $('pause-touch').hidden = false; } }, true);
+$('game').addEventListener('pointerdown', e => {
+  if (mode === 'ending') { if (endTime > 1.2) play(); return; }
+  if (mode !== 'play') return;
+  if (e.target.id === 'pause-touch') return pause();
+  if (e.target.id === 'jump') return jump();
+  if (e.target.id === 'duck') { keys.duck = true; return; }
+  if (e.pointerType !== 'touch') {
+    if (locked()) click(); else { grabMouse(); if (cannotLock) Object.assign(looker, { id: e.pointerId, x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY, at: clock, mouse: true }); }
+    return;
+  }
+  if (thumb.id === null && e.clientX < innerWidth * 0.4) {
+    Object.assign(thumb, { id: e.pointerId, x: 0, y: 0, startX: e.clientX, startY: e.clientY, at: clock });
+    $('stick').hidden = false; $('stick').style.left = e.clientX + 'px'; $('stick').style.top = e.clientY + 'px'; $('stick').firstChild.style.transform = '';
+  } else if (looker.id === null) Object.assign(looker, { id: e.pointerId, x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY, at: clock, mouse: false });
+});
+addEventListener('pointermove', e => {
+  if (e.pointerId === thumb.id) {
+    const x = (e.clientX - thumb.startX) / 45, y = (e.clientY - thumb.startY) / 45, l = Math.max(1, Math.hypot(x, y));
+    thumb.x = x / l; thumb.y = y / l; $('stick').firstChild.style.transform = `translate(${thumb.x * 40}px, ${thumb.y * 40}px)`;
+  } else if (e.pointerId === looker.id && !looker.mouse) { turnHead(e.clientX - looker.x, e.clientY - looker.y, 2.8 / Math.min(innerWidth, innerHeight)); looker.x = e.clientX; looker.y = e.clientY; }
+});
+for (const name of ['pointerup', 'pointercancel']) addEventListener(name, e => {
+  const f = e.pointerId === thumb.id ? thumb : e.pointerId === looker.id ? looker : null;
+  if (e.target.id === 'duck') keys.duck = false;
+  if (!f) return;
+  f.id = null; if (f === thumb) $('stick').hidden = true;
+  if (name === 'pointerup' && clock - f.at < 0.35 && Math.hypot(e.clientX - f.startX, e.clientY - f.startY) < 12) click();   // a quick tap is a click
+});
+
+/* ===== MENU AND ENDINGS BOOK ===== */
+function showMenuWords() {
+  $('count').textContent = $('book-count').textContent = found.size === ALL.length ? `You found all ${ALL.length} endings! You are the champion of being late!` : `Endings found: ${found.size} of ${ALL.length}`;
+  $('sound').textContent = muted ? 'Sound: off' : 'Sound: on';
+  $('how').innerHTML = (usingTouch ? [['Walk', 'Drag on the left side'], ['Look', 'Drag on the right side'], ['Tap', 'Use, grab or throw'], ['Buttons', 'Jump, duck and pause']]
+    : [['W A S D', 'Walk'], ['Mouse', 'Look around'], ['Click or E', 'Use, grab or throw'], ['Space', 'Jump'], ['C or Shift', 'Duck down'], ['P', 'Pause']]).map(([a, b]) => `<b>${a}</b><span>${b}</span>`).join('');
+}
+const card = id => { const [pic, name, , , , hint] = ENDINGS[id]; return found.has(id) ? `<div class="card"><b>${pic}</b>${name}</div>` : `<div class="card locked"><b>❓</b>???<small>${hint}</small></div>`; };
+function showPlace(name) {   // fills the book with one category, or with all of them
+  const howMany = list => `${list.filter(id => found.has(id)).length}/${list.length}`;
+  const lists = { All: ALL, ...PLACES };
+  $('cards').innerHTML = lists[name].map(card).join('');
+  $('tabs').innerHTML = Object.keys(lists).map(n => `<button${n === name ? ' class="on"' : ''} aria-pressed="${n === name}">${n} ${howMany(lists[n])}</button>`).join('');
+  [...$('tabs').children].forEach((b, i) => { b.onclick = () => { showPlace(Object.keys(lists)[i]); $('tabs').children[i].focus(); }; });
+}
+function closeBook() { $('book').hidden = true; $('open-book').focus(); }
+$('start').onclick = play;
+function areYouSure(yes) { $('reset').className = yes ? 'sure' : ''; $('reset').textContent = yes ? 'Erase all endings? Press again!' : 'Reset game'; }
+$('reset').onclick = () => {   // the first press asks, the second press erases everything
+  if (!$('reset').className) return areYouSure(true);
+  areYouSure(false); found.clear(); save(); mode = 'menu'; titleScreen();
+};
+addEventListener('pointerdown', e => { if (e.target.id !== 'reset') areYouSure(false); }, true);   // press anything else to change your mind
+$('reset').onblur = () => areYouSure(false);
+$('open-book').onclick = () => {
+  showMenuWords();
+  showPlace('All');
+  $('book').hidden = false; $('book').scrollTop = 0; $('close-book').focus();
+};
+$('close-book').onclick = closeBook;
+$('sound').onclick = () => { muted = !muted; save(); showMenuWords(); wakeSound(); tune([660, 880]); };
+
+/* ===== RUN: this happens about 60 times every second ===== */
+let last = 0;
+function step(dt) {
+  if (mode !== 'paused') clock += dt;
+  if (mode === 'play') update(dt);
+  flash = Math.max(0, flash - dt * 1.8); $('flash').style.opacity = mode === 'menu' ? 0 : flash;
+  if (mode === 'ending') { endTime += dt; return drawEnding(); }
+  if (mode === 'menu') aimCamera([Math.sin(clock * 0.15) * 3, 3.2, 62], [Math.sin(clock * 0.15) * -3, 0.6, 24]);   // the school, behind the menu
+  else aimCamera(eye().map((v, i) => i === 1 ? v + Math.sin(me.step) * 0.03 : v), forward());
+  const here = where();
+  startPicture(here); put(areas[here], place(0, 0, 0));
+  for (const t of things) drawThing(t);
+  for (const s of shots) put(get(s.item), place(s.x, s.y, s.z, s.turn, s.turn));
+  if (here === 'town') for (let i = 0; i < 7; i++) put(get('cloud'), place((i * 37 + clock) % 160 - 80, 26 + i % 3 * 5, 10 + i * 27 % 130, 0, 0, 0, 5));
+  drawGlass();
+  if (mode === 'play') { if (!me.inBed) drawHands(); drawHud(dt); }
+}
+function frame(now) { const dt = Math.min(0.033, (now - last) / 1000 || 0); last = now; step(dt); requestAnimationFrame(frame); }
+function titleScreen() {
+  newMorning(); me.z = 62; me.x = 0; showMenuWords();
+  $('menu-name').textContent = 'Late to School'; $('menu-text').textContent = "It's 8:00. The bell rings at 8:30. What could go wrong?"; $('start').textContent = 'Wake up!';
+  $('hud').hidden = true; $('menu').hidden = false;
+}
+titleScreen();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

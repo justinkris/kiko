@@ -1,0 +1,1726 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Time Travel</title>
+<style>
+  /* ===== LOOKS: colors, sizes, and where things go ===== */
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  [hidden] { display: none !important; }
+
+  body {
+    background: #1b1444; color: #fff;
+    height: 100vh; overflow: hidden;
+    font-family: 'Arial Black', Arial, sans-serif;
+    user-select: none;
+  }
+  button { font-family: inherit; cursor: pointer; }
+
+  /* Two canvases: the 3D world, and your hands and hearts on top */
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
+
+  .screen {
+    position: fixed; inset: 0; padding: 20px; overflow: auto;
+    display: flex; flex-direction: column; align-items: center;
+    justify-content: safe center; gap: 3vh; text-align: center;
+  }
+
+  /* The home screen: one big button you click to begin */
+  #start-btn {
+    background: none; border: none; color: #ffd93d;
+    font-size: clamp(36px, 10vw, 110px); letter-spacing: 3px;
+    text-shadow: 5px 5px 0 #7a3fd1;
+    transition: transform 0.15s;
+  }
+  #start-btn:hover, #start-btn:focus-visible { transform: scale(1.05); }
+  #home p { font-size: 20px; }
+
+  /* The menu where you pick a view */
+  #views h1 { font-size: clamp(26px, 5vw, 48px); color: #ffd93d; text-shadow: 3px 3px 0 #7a3fd1; }
+  #view-list { display: flex; flex-wrap: wrap; justify-content: center; gap: 24px; }
+  .view {
+    width: 400px; max-width: 100%; padding: 0 0 12px; overflow: hidden;
+    background: #7a3fd1; color: #fff; border: 5px solid #fff; border-radius: 20px; font-size: 26px;
+    transition: transform 0.15s;
+  }
+  .view:hover, .view:focus-visible { transform: scale(1.05); border-color: #ffd93d; outline: none; }
+  .view img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; margin-bottom: 10px; }
+  .view small { display: block; font-size: 14px; margin-top: 4px; }
+
+  /* The time machine: pick where to go */
+  #map h1 { font-size: clamp(26px, 5vw, 48px); color: #ffd93d; text-shadow: 3px 3px 0 #7a3fd1; }
+  #places { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; max-width: 940px; }
+  .place {
+    width: 174px; padding: 10px 8px; color: #fff;
+    border: 5px solid #fff; border-radius: 20px; font-size: 16px;
+    transition: transform 0.15s;
+  }
+  .place:hover:enabled, .place:focus-visible { transform: scale(1.06); }
+  .place:disabled { filter: grayscale(1) brightness(0.55); cursor: not-allowed; }
+  .place span { display: block; font-size: 46px; }
+  .place small { display: block; font-size: 12px; margin-top: 4px; }
+
+  #story-btn, #view-btn { background: none; border: none; color: #fff; font-size: 17px; }
+  #story-btn:hover, #story-btn:focus-visible, #view-btn:hover, #view-btn:focus-visible { color: #ffd93d; }
+
+  /* The box that tells the story */
+  #box { background: rgba(10,5,40,0.6); }
+  #box-inside {
+    background: #fff; color: #2a1b5e; border: 6px solid #7a3fd1; border-radius: 24px;
+    padding: 24px 34px; max-width: 620px;
+  }
+  #box-art { position: static; width: 100%; height: auto; border-radius: 14px; margin-bottom: 12px; }
+  #box-title { font-size: 32px; }
+  #box-words { font: bold 19px/1.45 Arial, sans-serif; white-space: pre-line; margin: 12px 0 18px; }
+  #box-inside button {
+    background: #7a3fd1; color: #fff; border: none; border-radius: 14px;
+    padding: 12px 26px; font-size: 20px; margin: 4px;
+  }
+  #box-inside button:hover, #box-inside button:focus-visible { background: #9b62ee; }
+</style>
+</head>
+<body>
+  <canvas id="world"></canvas>
+  <canvas id="front"></canvas>
+
+  <div id="home" class="screen">
+    <button id="start-btn">Time Travel</button>
+    <p>Click to save the world!</p>
+  </div>
+
+  <div id="views" class="screen" hidden>
+    <h1>Pick a view!</h1>
+    <div id="view-list">
+      <button id="main-view" class="view"><img src="images/main-view.jpg" alt="">Main view<small>Look through your own eyes in 3D</small></button>
+      <button id="side-view" class="view"><img src="images/side-view.jpg" alt="">Side view<small>Run and jump from left to right</small></button>
+    </div>
+  </div>
+
+  <div id="map" class="screen" hidden>
+    <h1>Where in time?</h1>
+    <div id="places"></div>
+    <button id="story-btn">📖 Read the story again</button>
+    <button id="view-btn">👀 Change view</button>
+  </div>
+
+  <div id="box" class="screen" hidden>
+    <div id="box-inside">
+      <canvas id="box-art" width="1040" height="360"></canvas>
+      <h2 id="box-title"></h2>
+      <p id="box-words"></p>
+      <button id="box-btn"></button>
+      <button id="map-btn"></button>
+    </div>
+  </div>
+
+<script>
+  // ===== NUMBERS YOU CAN CHANGE =====
+  const RUN_SPEED = 7.5;
+  const JUMP_POWER = 9.5;
+  const GRAVITY = 22;
+  const HEARTS = 6;
+  const FREEZE_SECONDS = 4;     // how long time stays frozen
+  const RECHARGE_SECONDS = 7;   // how long the watch takes to fill up
+  const ZAP_WAIT = 0.22;        // seconds between zaps
+  const BOSS_HITS = 60;
+  const MOUSE_SPEED = 0.0023;
+  const TURN_SPEED = 2.4;       // turning with the arrow keys
+
+  // ===== THE TIMELINES =====
+  // Each one has 3 spots with a clock piece: left, right, and back.
+  // Spots: island, tower, fort, maze, pyramid, ship, train, sky, lasers
+  // baddies: chase (runs at you), shoot (throws things), fly (swoops)
+  const LEVELS = {
+    dino: {
+      name: 'Dinosaur Time', year: '66 million years ago', icon: '🦖', color: '#2f8f46',
+      story: 'Dinosaurs are awake, and meteors are falling!\nRun out of the red circles.',
+      sky: ['#d9502e', '#ffd08a'], ground: '#5c9a48', wall: '#8a6044', skin: 'rock', pool: '#ff5a1c',
+      spots: ['island', 'tower', 'fort'], rain: 2.2, drop: '☄️',
+      trees: ['🌴', '🌿', '🪨'], far: '🌋',
+      baddies: [['chase', '🦖', 3.4, 3, 3.6], ['fly', 'ptero', 2.4, 1, 3.6]]
+    },
+    ice: {
+      name: 'Ice Age', year: '20,000 years ago', icon: '🦣', color: '#3d9cc9',
+      story: 'Brrr! The ground is slippery ice.\nLook out for grumpy mammoths and snowball throwers.',
+      sky: ['#5fa8dc', '#eaf8ff'], ground: '#dcefff', wall: '#9fd4f0', skin: 'ice', pool: '#1d6fa8',
+      spots: ['tower', 'island', 'fort'], slippery: true, moving: true,
+      trees: ['🌲', '🌲', '🪨'], far: '🏔️',
+      baddies: [['chase', '🦣', 3.8, 4, 3.2], ['shoot', '⛄', 2.3, 2, 1.5, '⚪']]
+    },
+    egypt: {
+      name: 'Ancient Egypt', year: '2500 BC', icon: '🐫', color: '#c99a2e',
+      story: 'Climb the great pyramid and find your way through the maze.\nThe mummies want a hug. Do not hug them!',
+      sky: ['#4aa3df', '#ffe9b8'], ground: '#e6c37a', wall: '#d9ad5c', skin: 'brick', pool: '#1f9bb5',
+      spots: ['maze', 'island', 'pyramid'],
+      trees: ['🌴', '🌵', '🏺'], far: '🐪',
+      baddies: [['chase', 'mummy', 2.5, 2, 2.8], ['chase', '🦂', 1.5, 1, 4.2]]
+    },
+    castle: {
+      name: 'Knight Time', year: 'Year 1250', icon: '🏰', color: '#4a6fa5',
+      story: 'The knights think you are a wizard. Run!\nThe dragons breathe fire, so keep moving.',
+      sky: ['#4f8fd0', '#dcefff'], ground: '#6fa644', wall: '#9aa2b5', skin: 'brick', pool: '#2a6f9e',
+      spots: ['tower', 'island', 'fort'],
+      trees: ['🌳', '🌳', '🌾'], far: '🏰',
+      baddies: [['chase', 'knight', 2.5, 2, 3.8], ['fly', '🐉', 3, 3, 2.6, '🔥']]
+    },
+    pirate: {
+      name: 'Pirate Time', year: 'Year 1715', icon: '🏴‍☠️', color: '#c0762b',
+      story: 'Arrr! Climb aboard the pirate ship.\nRide the floating planks, and do not fall in the sea.',
+      sky: ['#1fa2c9', '#c8f4ff'], ground: '#f0d58c', wall: '#8f5a30', skin: 'wood', pool: '#127fae',
+      spots: ['island', 'tower', 'ship'], moving: true,
+      trees: ['🌴', '🌴', '🐚'], far: '⛵',
+      baddies: [['chase', '🦀', 1.8, 2, 4], ['fly', '🦜', 1.8, 1, 2.8, '💣']]
+    },
+    west: {
+      name: 'Wild West', year: 'Year 1870', icon: '🤠', color: '#a8502f',
+      story: 'Howdy! Hop across the train and climb the tall rocks.\nSneaky raccoon bandits throw dynamite!',
+      sky: ['#e88a4a', '#ffe3b0'], ground: '#cf9355', wall: '#a8583a', skin: 'wood', pool: '#3a7f9e',
+      spots: ['fort', 'tower', 'train'],
+      trees: ['🌵', '🌵', '🪨'], far: '🏜️',
+      baddies: [['chase', '🐂', 2.7, 3, 4.6], ['shoot', '🦝', 2, 2, 2, '🧨']]
+    },
+    space: {
+      name: 'Moon Base', year: 'Year 2150', icon: '🚀', color: '#54598a',
+      story: 'There is hardly any gravity here, so you can jump SUPER high!\nThe aliens took the clock pieces.',
+      sky: ['#02020c', '#1c2048'], ground: '#a5a7b5', wall: '#7f86ad', skin: 'metal', pool: '#7a35d0',
+      spots: ['sky', 'pyramid', 'fort'], gravity: 8.5, stars: true,
+      trees: ['🪨', '🪨', '🛰️'], far: '🌍',
+      baddies: [['chase', '👾', 2.2, 2, 3.6], ['shoot', '👽', 2.2, 2, 2, '🟢']]
+    },
+    future: {
+      name: 'Future City', year: 'Year 3000', icon: '🤖', color: '#8e2fc0',
+      story: 'The robots have gone wacky!\nLasers switch on and off. Freezing time turns them off!',
+      sky: ['#12062e', '#a23bd6'], ground: '#4b3f8f', wall: '#5f4bd0', skin: 'metal', pool: '#ff2f92',
+      spots: ['lasers', 'sky', 'island'], moving: true, stars: true,
+      trees: ['🗼', '💡', '📡'], far: '🌃',
+      baddies: [['chase', '🤖', 2.3, 2, 3.8], ['fly', '🛸', 2.4, 2, 2.8, '⚡']]
+    },
+    end: {
+      name: 'The End of Time', year: 'Year ???', icon: '🕰️', color: '#5b1030', boss: true,
+      story: 'Tick is lost inside the Time Eater, and Grandpa is trapped here too.\nDodge the ticking bombs. When the red circle appears, RUN!\nIt will crash down and get dizzy. Zap it then to bring Tick home!',
+      sky: ['#06020f', '#6a1d7c'], ground: '#4a2a72', wall: '#7b45b5', skin: 'rock', pool: '#ff2f92',
+      spots: [], stars: true,
+      trees: ['⏳', '🕰️', '⌛'], far: '🌀', baddies: []
+    }
+  };
+  const TIMELINES = Object.keys(LEVELS).filter(id => !LEVELS[id].boss);
+  const EDGE = 44;                                  // the world goes from -44 to 44
+  const SPOTS = [[-26, 0], [26, 0], [0, -28]];      // left, right, back
+  const PORTAL = { x: 0, z: 4 };
+  const START = { x: 0, z: 36 };
+
+  // ===== THE BACK STORY =====
+  // Each page is: title, words, button, and which picture to show
+  const OPENING = [
+    ['The World Clock', 'High above the clouds, in a tower nobody can see, ticks the World Clock.\nIt keeps every time in its place: dinosaurs in the past, robots in the future, and you right here in the middle.', 'Next', 'clock'],
+    ['Grandpa Tock', 'The clock is looked after by the Clock Keeper. That is your Grandpa Tock!\nEvery Saturday you help him oil the gears. He always says, "Every second matters, and so does everyone in it."', 'Next', 'grandpa'],
+    ['The hungry monster', 'Then one night, all the clocks stopped.\nA giant monster crashed through the roof. It was the TIME EATER! It bit the World Clock to bits, and the pieces fell into 8 different timelines.', 'Next', 'smash'],
+    ['Catch!', 'The monster dragged Grandpa away to the End of Time. Just before he was gone, he threw you two things: his time watch and his time zapper.\n"The zapper hurts nobody!" he shouted. "It sends lost things back home!"', 'Next', 'throw'],
+    ['It is up to you', 'Now time is leaking. If the clock is not fixed, yesterday, today and tomorrow will all disappear.\nFind the pieces. Save Grandpa. Save the world!', 'I will do it!', 'go']
+  ];
+  // You see one more of these each time you fix a timeline, in any order
+  const MEMORIES = [
+    ['Memory 1: A tiny clock', 'The clock pieces are glowing. There is a memory inside!\nYou see Grandpa when he was young. He is building his very first clock. It is tiny, and he names it Tick.', 'Hmm...', 'tick'],
+    ['Memory 2: The wrong song', 'Tick sang a song every hour, and always got it a little bit wrong.\nGrandpa laughed every time. They were best friends.', 'Cute!', 'song'],
+    ['Memory 3: The big job', 'One day Grandpa was asked to build the World Clock.\nTick helped by holding all the screws.', 'Next piece!', 'clock'],
+    ['Memory 4: The shelf', 'The World Clock took all of Grandpa\'s time. He put Tick on a shelf in the attic.\n"Just for one day," he promised.', 'Uh oh...', 'shelf'],
+    ['Memory 5: One long day', 'But Grandpa got busy, and he forgot.\nOne day turned into a hundred years. Nobody wound Tick up. Nobody heard its song.', 'Oh no...', 'dark'],
+    ['Memory 6: The first bite', 'Tick felt so empty that it ate one second, just to see if that helped.\nIt did not. So it ate a minute. Then an hour. Then a whole year.', 'Wait...', 'bite'],
+    ['Memory 7: Bigger and sadder', 'Every bite made Tick bigger, and every bite made it sadder.\nIt grew spikes so that nobody could ever put it on a shelf again.', 'Is that...?', 'eater'],
+    ['Memory 8: The truth', 'The Time Eater is TICK! It is not really a monster. It is Grandpa\'s little lost clock.\nAnd the zapper sends lost things back home... Go to the End of Time and bring Tick home!', 'Hang on, Tick!', 'both']
+  ];
+  const ENDING = [
+    ['Tick!', 'The spikes fall off. The monster gets smaller, and smaller, and smaller...\nuntil one tiny clock is sitting in your hand. "I am sorry," it whispers. "I just wanted somebody to remember me."', 'Next', 'tick'],
+    ['Grandpa is free', '"No, Tick. I am the one who is sorry," says Grandpa. "I had all the time in the world, and I forgot to give you some."\nHe winds Tick up. It sings its song, a little bit wrong. It is perfect.', 'Next', 'hug'],
+    ['YOU SAVED THE WORLD! 🌍', 'You put the 8 timelines back together, but the World Clock still has a hole in the middle. Tick fits just right!\nNow Tick is the heart of the World Clock, and nobody will ever forget it again.\n\nTHE END', 'Play again', 'heart']
+  ];
+
+  // ===== THE PARTS OF THE PAGE =====
+  const find = id => document.getElementById(id);
+  const world = find('world');
+  const front = find('front');
+  const pen = front.getContext('2d');
+  const gl = world.getContext('webgl2', { antialias: true });
+
+  // ===== SAVING: which timelines are fixed =====
+  let fixed = [];
+  try {
+    const saved = JSON.parse(localStorage.getItem('time-travel-3d-fixed'));
+    if (Array.isArray(saved)) fixed = TIMELINES.filter(id => saved.includes(id));
+  } catch (e) { /* no save yet */ }
+  function save() {
+    try { localStorage.setItem('time-travel-3d-fixed', JSON.stringify(fixed)); } catch (e) {}
+  }
+
+  // ===== SOUNDS =====
+  let speaker = null;
+  let muted = false;
+  function beep(from, to, length, shape = 'square', loud = 0.07) {
+    if (!speaker || muted) return;
+    const now = speaker.currentTime;
+    const tone = speaker.createOscillator();
+    const volume = speaker.createGain();
+    tone.type = shape;
+    tone.frequency.setValueAtTime(from, now);
+    tone.frequency.exponentialRampToValueAtTime(to, now + length);
+    volume.gain.setValueAtTime(loud, now);
+    volume.gain.exponentialRampToValueAtTime(0.001, now + length);
+    tone.connect(volume).connect(speaker.destination);
+    tone.start(now);
+    tone.stop(now + length);
+  }
+
+  // ===== SCREEN =====
+  const TALL = 540;             // the front canvas is always this tall inside
+  let zoom = 1;
+  let viewWide = 960;
+  function fitScreen() {
+    const sharp = Math.min(window.devicePixelRatio || 1, 2);
+    for (const canvas of [world, front]) {
+      canvas.width = Math.max(1, innerWidth * sharp);
+      canvas.height = Math.max(1, innerHeight * sharp);
+    }
+    zoom = front.height / TALL;
+    viewWide = front.width / zoom;
+  }
+  window.addEventListener('resize', fitScreen);
+  fitScreen();
+
+  // ===== THE GAME'S MEMORY =====
+  let mode = 'menu';            // menu, travel, play, or win
+  let levelId = 'dino';
+  let level = LEVELS.dino;
+  let hero = null;
+  let solids = [], pools = [], lasers = [], pieces = [], trees = [];
+  let enemies = [], shots = [], zaps = [], meteors = [], gifts = [], sparks = [];
+  let boss = null;
+  let hearts = HEARTS;
+  let time = 0;                 // the level's clock: stops when frozen
+  let realTime = 0;             // never stops
+  let watch = 1;                // how full the watch is, 0 to 1
+  let frozen = 0;               // seconds of freeze left
+  let rainIn = 0;
+  let travelLeft = 0;
+  let note = '', noteLeft = 0;
+  let redFlash = 0;
+
+  function say(words, seconds = 2.5) { note = words; noteLeft = seconds; }
+
+  // ===== STORY BOX AND MENUS =====
+  let afterBox = null;
+  function showBox(title, words, button, next, mapButton = '', art = null) {
+    letGo();
+    find('box-title').textContent = title;
+    find('box-words').textContent = words;
+    find('box-btn').textContent = button;
+    find('map-btn').hidden = !mapButton;
+    find('map-btn').textContent = mapButton;
+    find('box-art').hidden = !art;
+    if (art) drawArt(art);
+    afterBox = next;
+    find('box').hidden = false;
+    if (document.pointerLockElement) document.exitPointerLock();
+  }
+  function closeBox() {
+    find('box').hidden = true;
+    const next = afterBox;
+    afterBox = null;
+    if (next) next();
+    if (mode === 'play') grabMouse();
+  }
+  find('box-btn').addEventListener('click', closeBox);
+  find('map-btn').addEventListener('click', () => { find('box').hidden = true; showMap(); });
+  // Show story pages one after another
+  function tellStory(pages, next, skip = '') {
+    if (!pages.length) return next();
+    const [title, words, button, art] = pages[0];
+    showBox(title, words, button, () => tellStory(pages.slice(1), next, skip), pages.length > 1 ? skip : '', art);
+  }
+  const boxOpen = () => !find('box').hidden;
+
+  function showMap() {
+    mode = 'menu';
+    const places = find('places');
+    places.innerHTML = '';
+    for (const id in LEVELS) {
+      const place = LEVELS[id];
+      const locked = place.boss && fixed.length < TIMELINES.length;
+      const button = document.createElement('button');
+      button.className = 'place';
+      button.style.background = place.color;
+      button.disabled = locked;
+      const words = locked ? `🔒 ${fixed.length} of ${TIMELINES.length} fixed` : fixed.includes(id) ? '✅ Fixed!' : place.year;
+      button.innerHTML = `<span>${place.icon}</span>${place.name}<small>${words}</small>`;
+      button.addEventListener('click', () => travelTo(id));
+      places.append(button);
+    }
+    find('map').hidden = false;
+  }
+
+  // Browsers only allow sound after you click or press a key
+  function startSound() {
+    const Sound = window.AudioContext || window.webkitAudioContext;
+    if (Sound && !speaker) speaker = new Sound();
+  }
+  document.addEventListener('click', startSound, true);
+  document.addEventListener('keydown', startSound, true);
+
+  // ===== PICK A VIEW =====
+  function showViews() {
+    find('home').hidden = true;
+    find('map').hidden = true;
+    find('views').hidden = false;
+  }
+  find('start-btn').addEventListener('click', showViews);
+  find('view-btn').addEventListener('click', showViews);
+  // The side view is its own page. "#play" skips its title screen.
+  find('side-view').addEventListener('click', () => { location.href = 'side-view.html#play'; });
+  // The side view's "Change view" button comes back here
+  if (location.hash === '#views') showViews();
+
+  find('main-view').addEventListener('click', () => {
+    find('views').hidden = true;
+    if (!gl) return showBox('Oh no!', 'This browser cannot draw 3D worlds. Try the side view!', 'OK', showViews);
+    if (fixed.length) return showMap();
+    tellStory(OPENING, showMap, 'Skip');
+  });
+
+  find('story-btn').addEventListener('click', () => {
+    find('map').hidden = true;
+    tellStory([...OPENING, ...MEMORIES.slice(0, fixed.length)], showMap, 'Skip');
+  });
+
+  function travelTo(id) {
+    find('map').hidden = true;
+    levelId = id;
+    level = LEVELS[id];
+    mode = 'travel';
+    travelLeft = 1.5;
+    beep(120, 1400, 1.3, 'sawtooth');
+  }
+
+  // ===== BUILDING A WORLD =====
+  // The same "random" numbers every time, so each world always looks the same
+  let seed = 1;
+  function dice(low = 0, high = 1) {
+    seed = (seed * 16807) % 2147483647;
+    return low + (seed / 2147483647) * (high - low);
+  }
+  function rgb(hex, light = 1) {
+    const n = parseInt(hex.slice(1), 16);
+    return [n >> 16, n >> 8 & 255, n & 255].map(c => Math.min(1, c / 255 * light));
+  }
+
+  // One solid block. x and z are its middle, top is how high you stand on it
+  function block(x, z, wide, deep, top, more = {}) {
+    const b = {
+      x, z, wide, deep, top, bottom: 0, slideX: 0, slideZ: 0,
+      color: rgb(more.paint || level.wall, dice(0.88, 1.1)), ...more
+    };
+    b.homeX = x;
+    b.homeZ = z;
+    b.moves = b.slideX || b.slideZ;
+    solids.push(b);
+    return b;
+  }
+  const piece = (x, y, z) => pieces.push({ x, y: y + 1.2, z, got: false });
+
+  const BUILD = {
+    // Hop over the stones to the middle
+    island(x, z) {
+      pools.push({ x, z, half: 13 });
+      block(x, z, 5, 5, 0.7);
+      block(x, z + 10.2, 2.8, 2.8, 0.6);
+      block(x, z + 6, 2.8, 2.8, 0.6, level.moving ? { slideX: 2.2, paint: '#ffb03b' } : {});
+      block(x + (x > 0 ? -10.2 : 10.2), z, 2.8, 2.8, 0.6);
+      block(x + (x > 0 ? -6 : 6), z, 2.8, 2.8, 0.6);
+      piece(x, 0.7, z);
+    },
+    // Climb around and around
+    tower(x, z) {
+      const side = x > 0 ? -1 : 1;
+      block(x + side * 4, z + 3.8, 3.4, 3.6, 1.2);
+      block(x + side * 4, z, 3.4, 3.6, 2.4);
+      block(x + side * 4, z - 3.8, 3.4, 3.6, 3.6);
+      block(x, z - 3.9, 3.8, 3.4, 4.8);
+      block(x, z, 4.4, 4.2, 6);
+      piece(x, 6, z);
+    },
+    // Walls with a door in front and baddies inside
+    fort(x, z) {
+      block(x, z - 9, 20, 2, 4.5);
+      block(x - 9, z, 2, 16, 4.5);
+      block(x + 9, z, 2, 16, 4.5);
+      block(x - 6, z + 9, 8, 2, 4.5);
+      block(x + 6, z + 9, 8, 2, 4.5);
+      for (const [cx, cz] of [[-9, -9], [9, -9], [-9, 9], [9, 9]]) block(x + cx, z + cz, 3.4, 3.4, 7);
+      block(x, z + 2, 7, 1, 2.6);
+      block(x, z - 5, 3, 3, 1);
+      piece(x, 1, z - 5);
+    },
+    maze(x, z) {
+      const map = [
+        '#########',
+        '#P..#...#',
+        '###.#.#.#',
+        '#...#.#.#',
+        '#.###.#.#',
+        '#.....#.#',
+        '#####.#.#',
+        '#.....#.#',
+        '#.#####.#'
+      ];
+      map.forEach((row, r) => [...row].forEach((letter, c) => {
+        const px = x + (c - 4) * 2.9;
+        const pz = z + (r - 4) * 2.9;
+        if (letter === '#') block(px, pz, 2.9, 2.9, 3.6);
+        if (letter === 'P') piece(px, 0, pz);
+      }));
+    },
+    pyramid(x, z) {
+      for (let i = 0; i < 6; i++) block(x, z, 22 - i * 3.6, 22 - i * 3.6, (i + 1) * 1.2, { bottom: i * 1.2 });
+      piece(x, 7.2, z);
+    },
+    ship(x, z) {
+      pools.push({ x, z: z - 2, half: 13 });
+      block(x, z + 10.5, 2.6, 4, 0.6);                        // plank
+      block(x, z + 7, 3, 3, 1.4);
+      block(x, z - 1, 9, 13, 2.2);                            // deck
+      block(x - 4.2, z - 1, 0.6, 13, 3.2);
+      block(x + 4.2, z - 1, 0.6, 13, 3.2);
+      block(x, z - 9, 9, 5, 4.4);                             // captain's deck
+      block(x + 2.6, z - 5.4, 2.6, 2.4, 3.3);
+      block(x, z - 0.5, 0.8, 0.8, 13);                        // mast
+      block(x, z - 0.5, 8, 0.25, 11.5, { bottom: 6, paint: '#fff6e0' });
+      piece(x, 4.4, z - 9);
+    },
+    train(x, z) {
+      block(x - 15.5, z + 1, 2.6, 2.6, 1.2);
+      const paints = ['#c0392b', '#2e7d5b', '#d4a02a', '#34495e'];
+      for (let i = 0; i < 4; i++) {
+        const cx = x - 11 + i * 8;
+        block(cx, z, 5.6, 3.8, 2.4, { bottom: 0.5, paint: paints[i] });
+        block(cx, z, 4.6, 2.6, 0.5, { paint: '#333333' });
+      }
+      block(x + 13.8, z, 1.4, 1.4, 4.4, { paint: '#222222' });   // chimney
+      piece(x + 12, 2.4, z);
+    },
+    // Floating steps up into the sky
+    sky(x, z) {
+      const big = level.gravity ? 1.35 : 1;
+      const up = level.gravity ? 2.2 : 1.2;
+      [[0, 9], [-3.6, 5.6], [0, 2.2], [3.6, -1.2], [0, -4.8]].forEach(([px, pz], i) => {
+        const slide = level.moving && i === 2 ? { slideX: 1.5, paint: '#ffb03b' } : {};
+        block(x + px * big, z + pz * big, 3.4, 3.4, up * (i + 1), { bottom: up * (i + 1) - 0.5, ...slide });
+      });
+      piece(x, up * 5, z - 4.8 * big);
+    },
+    // Wait for each laser to switch off, then run
+    lasers(x, z) {
+      block(x - 3.5, z, 1, 26, 4);
+      block(x + 3.5, z, 1, 26, 4);
+      block(x, z - 12.5, 6, 1, 4);
+      for (const at of [8, 3, -2, -7]) lasers.push({ x, z: z + at });
+      piece(x, 0, z - 10);
+    }
+  };
+
+  const inPool = (x, z, extra = 0) => pools.some(p => Math.abs(x - p.x) < p.half + extra && Math.abs(z - p.z) < p.half + extra);
+
+  function buildWorld() {
+    seed = 77 + Object.keys(LEVELS).indexOf(levelId) * 991;
+    solids = []; pools = []; lasers = []; pieces = []; trees = [];
+    level.spots.forEach((kind, i) => BUILD[kind](...SPOTS[i]));
+    if (level.boss) for (const [x, z] of [[-14, -14], [14, -14], [-14, 14], [14, 14]]) block(x, z, 4, 4, 6);
+
+    // Cliffs all around the edge
+    for (let i = -EDGE - 4; i <= EDGE + 4; i += 8) {
+      block(i, -EDGE - 4, 8, 8, dice(5, 10));
+      block(i, EDGE + 4, 8, 8, dice(5, 10));
+      block(-EDGE - 4, i, 8, 8, dice(5, 10));
+      block(EDGE + 4, i, 8, 8, dice(5, 10));
+    }
+    // Plants and rocks, but not on top of important things
+    for (let i = 0; i < 150; i++) {
+      const x = dice(-EDGE + 1, EDGE - 1);
+      const z = dice(-EDGE + 1, EDGE - 1);
+      if (Math.hypot(x - PORTAL.x, z - PORTAL.z) < 6 || Math.hypot(x - START.x, z - START.z) < 6) continue;
+      if (level.spots.some((_, s) => Math.abs(x - SPOTS[s][0]) < 14.5 && Math.abs(z - SPOTS[s][1]) < 15)) continue;
+      if (level.boss && Math.hypot(x, z) < 30) continue;      // keep the boss arena clear
+      const kind = Math.floor(dice(0, 3)) % 3;
+      trees.push({ icon: level.trees[kind], x, z, size: kind === 2 ? dice(1, 1.8) : dice(3, 5.5) });
+    }
+    for (let i = 0; i < 9; i++) {
+      const turn = i / 9 * Math.PI * 2 + 0.2;
+      trees.push({ icon: level.far, x: Math.sin(turn) * 72, z: Math.cos(turn) * 72, size: 26, lift: 3 });
+    }
+  }
+
+  // ===== STARTING A TIMELINE =====
+  const newHero = () => ({
+    x: START.x, y: 0, z: START.z, vx: 0, vy: 0, vz: 0, turn: 0, look: 0, on: null, onFloor: true,
+    safeX: START.x, safeZ: START.z, hurt: 0, late: 0, early: 0, zapIn: 0, kick: 0, bob: 0
+  });
+
+  function startLevel() {
+    buildWorld();
+    hero = newHero();
+    enemies = []; shots = []; zaps = []; meteors = []; gifts = []; sparks = [];
+    // Baddies wait near each clock piece, and a few wander about
+    if (level.baddies.length) {
+      const homes = [];
+      for (const [x, z] of SPOTS.slice(0, level.spots.length)) homes.push([x - 5, z + 16], [x + 5, z + 16]);
+      level.spots.forEach((kind, i) => { if (kind === 'fort') homes.push([SPOTS[i][0] - 5, SPOTS[i][1] - 3], [SPOTS[i][0] + 5, SPOTS[i][1] - 3]); });
+      homes.push([-12, 8], [12, 8], [0, -10]);
+      homes.forEach(([x, z], i) => {
+        const [kind, icon, size, life, speed, shot] = level.baddies[i % level.baddies.length];
+        enemies.push({ kind, icon, size, life, speed, shot, x, z, homeX: x, homeZ: z, y: kind === 'fly' ? 4 : 0, i, shotIn: 2 + i * 0.3, flash: 0 });
+      });
+    }
+    boss = level.boss ? { x: 0, y: 10, z: -15, doing: 'fly', left: 6, bombIn: 2, hits: BOSS_HITS, flash: 0 } : null;
+    hearts = HEARTS;
+    time = 0;
+    watch = 1;
+    frozen = 0;
+    rainIn = 4;
+    noteLeft = 0;
+    redFlash = 0;
+    loadWorldPictures();
+    mode = 'play';
+    const job = level.boss ? '' : '\nFind 3 clock pieces under the gold lights, then go in the portal.';
+    showBox(level.name, level.story + job +
+      '\n\nMouse: look around\nW A S D: move\nSpace: jump\nClick or E: zap\nF: freeze time\n(No mouse? Use the arrow keys to turn and walk.)', 'Go!');
+  }
+
+  // ===== KEYS AND MOUSE =====
+  const keys = {};
+  function letGo() { for (const code in keys) keys[code] = false; }
+  function pause() {
+    if (mode === 'play' && !boxOpen()) showBox('Paused', 'Time is waiting for you.', 'Keep going', null, 'Time machine');
+  }
+  document.addEventListener('keydown', e => {
+    if (boxOpen()) {
+      if (e.code === 'Enter' && !e.repeat) { e.preventDefault(); closeBox(); }
+      return;
+    }
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.code === 'KeyM' && !e.repeat) { muted = !muted; say(muted ? 'Sound off' : 'Sound on', 1); }
+    if (mode !== 'play') return;
+    if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+    if (!e.repeat) {
+      if (e.code === 'Space') hero.early = 0.12;
+      if (e.code === 'KeyF') freezeTime();
+      if (e.code === 'Escape' || e.code === 'KeyP') return pause();
+    }
+    keys[e.code] = true;
+  });
+  document.addEventListener('keyup', e => { keys[e.code] = false; });
+  window.addEventListener('blur', letGo);
+
+  const mouseHeld = () => document.pointerLockElement === front;
+  function grabMouse() {
+    if (mouseHeld() || !front.requestPointerLock) return;
+    const asking = front.requestPointerLock();
+    if (asking && asking.catch) asking.catch(() => {});   // no problem: a click tries again
+  }
+  document.addEventListener('pointerlockchange', () => { if (!mouseHeld()) pause(); });
+  front.addEventListener('mousedown', () => {
+    if (mode !== 'play' || boxOpen()) return;
+    grabMouse();
+    keys.Mouse = true;
+  });
+  document.addEventListener('mouseup', () => { keys.Mouse = false; });
+  document.addEventListener('mousemove', e => {
+    if (mode !== 'play' || boxOpen() || !mouseHeld()) return;
+    if (Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return;   // a glitchy jump
+    hero.turn += e.movementX * MOUSE_SPEED;
+    hero.look = Math.max(-1.4, Math.min(1.4, hero.look - e.movementY * MOUSE_SPEED));
+  });
+
+  function freezeTime() {
+    if (frozen > 0) return;
+    if (watch < 1) return say('Your watch is still filling up!', 1);
+    frozen = FREEZE_SECONDS;
+    watch = 0;
+    beep(1200, 200, 0.5, 'sine');
+  }
+
+  // ===== THE RULES: everything that moves =====
+  const laserOn = i => frozen <= 0 && (time + i * 0.8) % 3 > 1.6;
+  const laserSoon = i => frozen <= 0 && !laserOn(i) && (time + i * 0.8) % 3 > 1.1;
+
+  function burst(x, y, z, color, many = 14) {
+    for (let i = 0; i < many; i++) {
+      sparks.push({ x, y, z, vx: Math.random() * 8 - 4, vy: Math.random() * 7, vz: Math.random() * 8 - 4, left: 0.7, color: rgb(color) });
+    }
+  }
+
+  function move(seconds) {
+    const slow = frozen > 0 ? 0 : seconds;   // baddies use this, so they stop when frozen
+    time += slow;
+    if (frozen > 0) frozen -= seconds;
+    else watch = Math.min(1, watch + seconds / RECHARGE_SECONDS);
+
+    movePlatforms();
+    moveHero(seconds);
+    if (boxOpen()) return;
+    moveZaps(seconds);
+    if (slow) {
+      moveEnemies(slow);
+      moveShots(slow);
+      moveMeteors(slow);
+      if (boss) moveBoss(slow);
+    }
+    if (mode !== 'play' || boxOpen()) return;
+    lasers.forEach((laser, i) => {
+      if (laserOn(i) && Math.abs(hero.x - laser.x) < 3.4 && Math.abs(hero.z - laser.z) < 0.5 && hero.y < 4) ouch();
+    });
+    checkThings();
+  }
+
+  function movePlatforms() {
+    for (const b of solids) {
+      if (!b.moves) continue;
+      const x = b.homeX + Math.sin(time * 1.1) * b.slideX;
+      const z = b.homeZ + Math.sin(time * 1.1) * b.slideZ;
+      if (hero.on === b) { hero.x += x - b.x; hero.z += z - b.z; }
+      b.x = x;
+      b.z = z;
+    }
+  }
+
+  // Push something out of walls. Low steps do not count as walls
+  function pushOut(thing, fat, tall) {
+    for (const b of solids) {
+      if (thing.y + 0.35 >= b.top || thing.y + tall <= b.bottom) continue;
+      const overX = b.wide / 2 + fat - Math.abs(thing.x - b.x);
+      const overZ = b.deep / 2 + fat - Math.abs(thing.z - b.z);
+      if (overX <= 0 || overZ <= 0) continue;
+      if (overX < overZ) thing.x += thing.x > b.x ? overX : -overX;
+      else thing.z += thing.z > b.z ? overZ : -overZ;
+    }
+    thing.x = Math.max(-EDGE + fat, Math.min(EDGE - fat, thing.x));
+    thing.z = Math.max(-EDGE + fat, Math.min(EDGE - fat, thing.z));
+  }
+
+  function moveHero(seconds) {
+    hero.turn += ((keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0)) * TURN_SPEED * seconds;
+    let ahead = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
+    let across = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
+    const both = Math.hypot(ahead, across) || 1;
+    ahead /= both;
+    across /= both;
+    const sin = Math.sin(hero.turn), cos = Math.cos(hero.turn);
+    const goX = (ahead * sin + across * cos) * RUN_SPEED;
+    const goZ = (-ahead * cos + across * sin) * RUN_SPEED;
+    // On ice you speed up and stop slowly, but steps are never slippery
+    const grip = Math.min(1, seconds * (level.slippery && hero.y < 0.1 ? 2.5 : 14));
+    hero.vx += (goX - hero.vx) * grip;
+    hero.vz += (goZ - hero.vz) * grip;
+    hero.x += hero.vx * seconds;
+    hero.z += hero.vz * seconds;
+    pushOut(hero, 0.4, 1.7);
+
+    // You can still jump just after an edge, or press a tiny bit early
+    hero.late = hero.onFloor ? 0.12 : hero.late - seconds;
+    hero.early -= seconds;
+    if (hero.early > 0 && hero.late > 0) {
+      hero.vy = JUMP_POWER;
+      hero.early = hero.late = 0;
+      beep(300, 600, 0.15);
+    }
+    const before = hero.y;
+    hero.vy = Math.max(-25, hero.vy - (level.gravity || GRAVITY) * seconds);
+    hero.y += hero.vy * seconds;
+    hero.on = null;
+    hero.onFloor = false;
+    let floor = 0;
+    for (const b of solids) {
+      if (Math.abs(hero.x - b.x) > b.wide / 2 + 0.3 || Math.abs(hero.z - b.z) > b.deep / 2 + 0.3) continue;
+      if (b.top <= before + 0.36 && b.top > floor) { floor = b.top; hero.on = b; }
+      if (hero.vy > 0 && before + 1.7 <= b.bottom && hero.y + 1.7 > b.bottom) { hero.vy = 0; hero.y = b.bottom - 1.7; }
+    }
+    if (hero.vy <= 0 && hero.y <= floor) {
+      hero.y = floor;
+      hero.vy = 0;
+      hero.onFloor = true;
+    } else hero.on = null;
+
+    if (hero.onFloor && hero.y < 0.05) {
+      if (inPool(hero.x, hero.z)) {
+        burst(hero.x, 0.3, hero.z, level.pool, 25);
+        hero.x = hero.safeX;
+        hero.z = hero.safeZ;
+        hero.vx = hero.vz = 0;
+        hero.hurt = 0;
+        say('Splash! Try that jump again', 1.5);
+        ouch();
+        if (boxOpen()) return;
+      } else if (!inPool(hero.x, hero.z, 1)) { hero.safeX = hero.x; hero.safeZ = hero.z; }
+    }
+    hero.hurt -= seconds;
+    hero.kick = Math.max(0, hero.kick - seconds * 6);
+    if (hero.onFloor) hero.bob += Math.hypot(hero.vx, hero.vz) * seconds;
+
+    hero.zapIn -= seconds;
+    if ((keys.Mouse || keys.KeyE) && hero.zapIn <= 0) zap();
+  }
+
+  function zap() {
+    hero.zapIn = ZAP_WAIT;
+    hero.kick = 1;
+    beep(900, 250, 0.12, 'square', 0.04);
+    const eye = { x: hero.x, y: hero.y + 1.5, z: hero.z };
+    let aim = [Math.sin(hero.turn) * Math.cos(hero.look), Math.sin(hero.look), -Math.cos(hero.turn) * Math.cos(hero.look)];
+    // Help a little: if you almost point at a baddie, aim right at it.
+    // Without the mouse you cannot look up, so only the direction matters.
+    const targets = enemies.map(e => [e.x, e.y + e.size / 2, e.z]);
+    if (boss) targets.push([boss.x, boss.y, boss.z]);
+    let best = 0.13;
+    for (const [x, y, z] of targets) {
+      const dx = x - eye.x, dy = y - eye.y, dz = z - eye.z;
+      const far = Math.hypot(dx, dy, dz);
+      if (far > 38 || far < 0.1) continue;
+      let side = Math.atan2(dx, -dz) - hero.turn;
+      side = Math.abs(Math.atan2(Math.sin(side), Math.cos(side)));
+      const up = Math.abs(Math.asin(dy / far) - hero.look);
+      const off = mouseHeld() ? Math.hypot(side, up) : side;
+      if (off < best) { best = off; aim = [dx / far, dy / far, dz / far]; }
+    }
+    zaps.push({ ...eye, y: eye.y - 0.15, vx: aim[0] * 42, vy: aim[1] * 42, vz: aim[2] * 42, left: 1.1 });
+  }
+
+  const insideWall = p => p.y < 0 || solids.some(b =>
+    p.y < b.top && p.y > b.bottom && Math.abs(p.x - b.x) < b.wide / 2 && Math.abs(p.z - b.z) < b.deep / 2);
+
+  function moveZaps(seconds) {
+    for (const z of zaps) {
+      z.left -= seconds;
+      for (let part = 0; part < 3 && z.left > 0; part++) {
+        z.x += z.vx * seconds / 3;
+        z.y += z.vy * seconds / 3;
+        z.z += z.vz * seconds / 3;
+        const hit = enemies.find(e => Math.hypot(e.x - z.x, e.y + e.size / 2 - z.y, e.z - z.z) < e.size * 0.45 + 0.35);
+        if (hit) { z.left = 0; hitEnemy(hit); }
+        else if (boss && Math.hypot(boss.x - z.x, boss.y - z.y, boss.z - z.z) < 3.8) { z.left = 0; hitBoss(z); }
+        else if (insideWall(z)) { z.left = 0; burst(z.x, z.y, z.z, '#8ff4ff', 4); }
+      }
+    }
+    zaps = zaps.filter(z => z.left > 0);
+  }
+
+  function hitEnemy(e) {
+    e.life--;
+    e.flash = 0.15;
+    e.angry = true;
+    if (e.life > 0) return beep(500, 300, 0.1);
+    e.gone = true;
+    enemies = enemies.filter(other => !other.gone);
+    burst(e.x, e.y + e.size / 2, e.z, '#8ff4ff', 26);
+    beep(700, 100, 0.25);
+    if (hearts < HEARTS && Math.random() < 0.6) gifts.push({ x: e.x, z: e.z });
+  }
+
+  function ouch() {
+    if (hero.hurt > 0) return;
+    hearts--;
+    hero.hurt = 1.6;
+    redFlash = 0.5;
+    beep(300, 80, 0.35, 'sawtooth');
+    if (hearts > 0) return;
+    if (boss) return showBox('Time rewind!', 'You ran out of hearts, but you have a time watch!\nRewind and try again.', 'Rewind', () => travelTo(levelId), 'Time machine');
+    showBox('Time rewind!', 'You ran out of hearts, but you have a time watch!\nYou keep the clock pieces you found.', 'Rewind', () => {
+      hero = newHero();
+      hero.hurt = 2;
+      hearts = HEARTS;
+      shots = [];
+      meteors = [];
+      for (const e of enemies) { e.x = e.homeX; e.z = e.homeZ; e.angry = false; }
+    }, 'Time machine');
+  }
+
+  function moveEnemies(seconds) {
+    for (const e of enemies) {
+      e.flash -= seconds;
+      e.rest = (e.rest || 0) - seconds;
+      const dx = hero.x - e.x, dz = hero.z - e.z;
+      const far = Math.hypot(dx, dz) || 1;
+      if (far > 32) e.angry = false;
+      const sees = far < 17 || e.angry;
+      let goX = e.homeX + Math.sin(time * 0.6 + e.i) * 3 - e.x;
+      let goZ = e.homeZ + Math.cos(time * 0.5 + e.i) * 3 - e.z;
+      let speed = 1.5;
+      if (sees) {
+        // Throwers stop a little way off. Everyone else comes right at you
+        const near = e.shot ? 8 : 0;
+        speed = far > near + 1 ? e.speed : far < near - 1 ? -e.speed : 0;
+        if (!e.shot) speed = e.speed;
+        if (e.rest > 0) speed = -5;
+        goX = dx;
+        goZ = dz;
+      }
+      const long = Math.max(0.5, Math.hypot(goX, goZ));
+      const oldX = e.x, oldZ = e.z;
+      e.x += goX / long * speed * seconds;
+      e.z += goZ / long * speed * seconds;
+      if (e.kind === 'fly') {
+        const height = (sees && !e.shot && far < 9 ? hero.y + 0.6 : hero.y + 3.4) + Math.sin(time * 2.5 + e.i) * 0.4;
+        e.y += (height - e.y) * Math.min(1, seconds * 1.6);
+      } else {
+        pushOut(e, 0.7, 1.5);
+        if (inPool(e.x, e.z, 0.5)) { e.x = oldX; e.z = oldZ; }
+      }
+      if (e.shot && sees && far < 24) {
+        e.shotIn -= seconds;
+        if (e.shotIn <= 0) {
+          e.shotIn = 2.8;
+          const y = e.y + e.size * 0.5;
+          const up = hero.y + 1 - y;
+          const long3 = Math.hypot(dx, up, dz);
+          shots.push({ icon: e.shot, x: e.x, y, z: e.z, vx: dx / long3 * 10, vy: up / long3 * 10, vz: dz / long3 * 10, left: 4 });
+          beep(200, 400, 0.12, 'triangle');
+        }
+      }
+      if (far < e.size * 0.28 + 0.7 && hero.y < e.y + e.size * 0.85 && hero.y + 1.7 > e.y) {
+        e.rest = 0.8;                          // back off for a moment after a bump
+        ouch();
+      }
+      if (boxOpen()) return;
+    }
+  }
+
+  function moveShots(seconds) {
+    for (const s of shots) {
+      s.left -= seconds;
+      s.x += s.vx * seconds;
+      s.y += s.vy * seconds;
+      s.z += s.vz * seconds;
+      if (Math.hypot(s.x - hero.x, s.z - hero.z) < 0.75 && s.y > hero.y - 0.2 && s.y < hero.y + 2) { s.left = 0; ouch(); }
+      else if (insideWall(s)) { s.left = 0; burst(s.x, Math.max(0.2, s.y), s.z, '#ffb03b', 6); }
+    }
+    shots = shots.filter(s => s.left > 0);
+  }
+
+  function moveMeteors(seconds) {
+    if (level.rain) {
+      rainIn -= seconds;
+      if (rainIn <= 0) {
+        rainIn = level.rain;
+        meteors.push({ x: hero.x + Math.random() * 12 - 6, z: hero.z + Math.random() * 12 - 6, left: 1.7 });
+      }
+    }
+    for (const m of meteors) {
+      m.left -= seconds;
+      if (m.left > 0) continue;
+      burst(m.x, 0.5, m.z, '#ff7a2a', 24);
+      beep(120, 40, 0.3, 'sawtooth');
+      if (Math.hypot(m.x - hero.x, m.z - hero.z) < 2.2 && hero.y < 4) ouch();
+    }
+    meteors = meteors.filter(m => m.left > 0);
+  }
+
+  function checkThings() {
+    gifts = gifts.filter(g => {
+      if (Math.hypot(g.x - hero.x, g.z - hero.z) > 1.4 || hero.y > 2) return true;
+      hearts = Math.min(HEARTS, hearts + 1);
+      beep(500, 900, 0.2, 'triangle');
+      return false;
+    });
+    for (const p of pieces) {
+      if (p.got || Math.hypot(p.x - hero.x, p.y - hero.y - 1, p.z - hero.z) > 1.7) continue;
+      p.got = true;
+      burst(p.x, p.y, p.z, '#ffd93d', 30);
+      beep(600, 1300, 0.3, 'triangle');
+      const left = pieces.filter(q => !q.got).length;
+      say(left ? `Clock piece! ${left} more to find` : 'You got them all! Run to the portal!');
+    }
+    if (boss || Math.hypot(hero.x - PORTAL.x, hero.z - PORTAL.z) > 1.8) return;
+    if (pieces.some(p => !p.got)) return say('The portal needs all 3 clock pieces', 0.5);
+    const first = !fixed.includes(levelId);
+    if (first) fixed.push(levelId);
+    save();
+    beep(400, 1600, 0.8, 'triangle');
+    const pages = first ? [MEMORIES[fixed.length - 1]] : [];
+    showBox('Timeline fixed!', `${fixed.length} of ${TIMELINES.length} timelines fixed.`,
+      first ? 'Look at the piece' : 'Back to the time machine', () => { mode = 'menu'; tellStory(pages, showMap); });
+  }
+
+  // ===== THE TIME EATER =====
+  // It flies and throws bombs, aims at you, crashes down, gets dizzy, and flies up again
+  function moveBoss(seconds) {
+    const angry = 1 - boss.hits / BOSS_HITS;     // it gets faster as you hit it
+    boss.left -= seconds;
+    boss.flash -= seconds;
+    const follow = (x, y, z, speed) => {
+      const part = Math.min(1, seconds * speed);
+      boss.x += (x - boss.x) * part;
+      boss.y += (y - boss.y) * part;
+      boss.z += (z - boss.z) * part;
+    };
+    if (boss.doing === 'fly') {
+      follow(Math.sin(time * 0.5) * 20, 10 + Math.sin(time * 2), Math.cos(time * 0.5) * -20, 1.5);
+      boss.bombIn -= seconds;
+      if (boss.bombIn <= 0) {
+        boss.bombIn = 1.5 - angry * 0.6;
+        const dx = hero.x - boss.x, dy = hero.y + 1 - boss.y, dz = hero.z - boss.z;
+        const speed = (11 + angry * 4) / Math.hypot(dx, dy, dz);
+        shots.push({ icon: '⏰', x: boss.x, y: boss.y, z: boss.z, vx: dx * speed, vy: dy * speed, vz: dz * speed, left: 6 });
+        beep(250, 500, 0.15, 'triangle');
+      }
+      if (boss.left <= 0) { boss.doing = 'aim'; boss.left = 2.2; say('RUN! Get out of the red circle!', 2); }
+    } else if (boss.doing === 'aim') {
+      if (boss.left > 1) follow(hero.x, 12, hero.z, 4);
+      if (boss.left <= 0) boss.doing = 'crash';
+    } else if (boss.doing === 'crash') {
+      boss.y -= 28 * seconds;
+      if (boss.y <= 3.2) {
+        boss.y = 3.2;
+        boss.doing = 'dizzy';
+        boss.left = 5;
+        burst(boss.x, 0.5, boss.z, '#b388ff', 50);
+        beep(150, 40, 0.5, 'sawtooth');
+        say('It is dizzy! ZAP IT!', 2);
+        if (Math.hypot(boss.x - hero.x, boss.z - hero.z) < 5) ouch();
+      }
+    } else if (boss.left <= 0) { boss.doing = 'fly'; boss.left = 6; }
+  }
+
+  function hitBoss(z) {
+    if (boss.doing !== 'dizzy') {
+      burst(z.x, z.y, z.z, '#ffffff', 4);
+      beep(1500, 1200, 0.05, 'square', 0.03);
+      if (noteLeft <= 0) say('Its shell is too hard! Wait until it is dizzy', 1.5);
+      return;
+    }
+    boss.hits--;
+    boss.flash = 0.1;
+    burst(z.x, z.y, z.z, '#ffd93d', 8);
+    beep(600, 200, 0.1);
+    if (boss.hits <= 0) winGame();
+  }
+
+  function winGame() {
+    mode = 'win';
+    shots = [];
+    sparks = [];
+    letGo();
+    if (document.pointerLockElement) document.exitPointerLock();
+    beep(300, 1500, 1.2, 'triangle');
+    setTimeout(() => tellStory(ENDING, () => { fixed = []; save(); showMap(); }), 3500);
+  }
+
+  // ===== THE GAME LOOP: move things, then draw them =====
+  let lastTime = performance.now();
+  function everyFrame(now) {
+    const seconds = Math.max(0, Math.min((now - lastTime) / 1000, 0.05));
+    lastTime = now;
+    step(seconds);
+    draw();
+    requestAnimationFrame(everyFrame);
+  }
+
+  function step(seconds) {
+    realTime += seconds;
+    noteLeft -= seconds;
+    if (mode === 'travel') {
+      travelLeft -= seconds;
+      if (travelLeft <= 0) startLevel();
+    }
+    if (mode !== 'play' || boxOpen()) return;
+    redFlash -= seconds;
+    move(seconds);
+    for (const s of sparks) {
+      s.left -= seconds;
+      s.vy -= 14 * seconds;
+      s.x += s.vx * seconds;
+      s.y += s.vy * seconds;
+      s.z += s.vz * seconds;
+    }
+    sparks = sparks.filter(s => s.left > 0);
+  }
+
+  // ===== 3D DRAWING: talking to the graphics chip =====
+  // Every corner is 9 numbers: x y z, red green blue see-through, and a spot in a picture
+  const THING_CORNERS = `#version 300 es
+    layout(location=0) in vec3 place; layout(location=1) in vec4 color; layout(location=2) in vec2 spot;
+    uniform vec3 eye; uniform vec4 facing; uniform vec2 lens;
+    out vec4 tint; out vec2 at; out vec3 away;
+    void main() {
+      vec3 p = place - eye;
+      float across = p.x * facing.y + p.z * facing.x;
+      float ahead = p.x * facing.x - p.z * facing.y;
+      float deep = ahead * facing.w + p.y * facing.z;
+      float up = p.y * facing.w - ahead * facing.z;
+      gl_Position = vec4(across * lens.x, up * lens.y, (deep * 200.1 - 20.0) / 199.9, deep);
+      tint = color; at = spot; away = p;
+    }`;
+  const THING_COLORS = `#version 300 es
+    precision highp float;
+    in vec4 tint; in vec2 at; in vec3 away;
+    uniform sampler2D picture; uniform vec3 fog;
+    out vec4 result;
+    void main() {
+      vec4 c = texture(picture, at) * vec4(tint.rgb * tint.a, tint.a);
+      if (c.a < 0.06) discard;
+      float haze = 1.0 - exp(-dot(away, away) / 9000.0);
+      result = vec4(mix(c.rgb, fog * c.a, haze), c.a);
+    }`;
+  const SKY_CORNERS = `#version 300 es
+    out vec2 at;
+    void main() {
+      at = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);
+      gl_Position = vec4(at, 0.0, 1.0);
+    }`;
+  const SKY_COLORS = `#version 300 es
+    precision highp float;
+    in vec2 at;
+    uniform vec4 facing; uniform vec2 lens; uniform vec3 high; uniform vec3 fog; uniform float stars;
+    out vec4 result;
+    void main() {
+      vec3 ray = normalize(vec3(at.x / lens.x, at.y / lens.y, 1.0));
+      float up = ray.y * facing.w + ray.z * facing.z;
+      float ahead = ray.z * facing.w - ray.y * facing.z;
+      vec3 way = vec3(ray.x * facing.y + ahead * facing.x, up, ray.x * facing.x - ahead * facing.y);
+      vec3 c = mix(fog, high, smoothstep(0.0, 0.6, up));
+      vec3 cell = floor(way * 90.0);
+      float luck = fract(sin(dot(cell, vec3(12.99, 78.23, 37.72))) * 43758.5);
+      float dot1 = 1.0 - smoothstep(0.1, 0.4, length(fract(way * 90.0) - 0.5));
+      c += stars * step(0.993, luck) * dot1 * smoothstep(0.0, 0.2, up);
+      result = vec4(c, 1.0);
+    }`;
+
+  function program(corners, colors) {
+    const made = gl.createProgram();
+    for (const [kind, words] of [[gl.VERTEX_SHADER, corners], [gl.FRAGMENT_SHADER, colors]]) {
+      const shader = gl.createShader(kind);
+      gl.shaderSource(shader, words);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+      gl.attachShader(made, shader);
+    }
+    gl.linkProgram(made);
+    const spots = {};
+    for (const name of ['eye', 'facing', 'lens', 'picture', 'fog', 'high', 'stars']) spots[name] = gl.getUniformLocation(made, name);
+    return { made, spots };
+  }
+
+  function pile() {                    // a pile of corners the graphics chip can draw
+    const list = gl.createVertexArray();
+    const buffer = gl.createBuffer();
+    gl.bindVertexArray(list);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    [[0, 3, 0], [1, 4, 12], [2, 2, 28]].forEach(([i, size, from]) => {
+      gl.enableVertexAttribArray(i);
+      gl.vertexAttribPointer(i, size, gl.FLOAT, false, 36, from);
+    });
+    return { list, buffer, many: 0 };
+  }
+  function fillPile(p, numbers) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, p.buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(numbers), gl.DYNAMIC_DRAW);
+    p.many = numbers.length / 9;
+  }
+  function picture(canvas, repeat) {
+    const made = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, made);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    const edge = repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE;
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, edge);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, edge);
+    return made;
+  }
+
+  let things, sky, groundPile, wallPile, movingPile;
+  let groundPicture, wallPicture, iconPicture;
+  if (gl) {
+    things = program(THING_CORNERS, THING_COLORS);
+    sky = program(SKY_CORNERS, SKY_COLORS);
+    groundPile = pile();
+    wallPile = pile();
+    movingPile = pile();
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  }
+
+  // ===== PICTURES FOR THE WALLS AND GROUND =====
+  function skin(kind) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 256;
+    const p = canvas.getContext('2d');
+    p.fillStyle = '#e6e6e6';
+    p.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 700; i++) {
+      p.fillStyle = `rgba(${dice() > 0.5 ? '255,255,255' : '60,60,60'},${dice(0.04, 0.16)})`;
+      const size = dice(3, kind === 'ground' ? 14 : 22);
+      p.fillRect(dice(0, 256 - size), dice(0, 256 - size), size, size);
+    }
+    p.strokeStyle = 'rgba(30,30,40,0.45)';
+    p.lineWidth = 5;
+    if (kind === 'brick') {
+      for (let y = 0; y < 4; y++) for (let x = 0; x < 3; x++) p.strokeRect(x * 128 - (y % 2) * 64, y * 64, 128, 64);
+    } else if (kind === 'wood') {
+      for (let x = 0; x < 5; x++) p.strokeRect(x * 51.2, -10, 51.2, 280);
+    } else if (kind === 'metal') {
+      p.strokeRect(0, 0, 256, 256);
+      p.fillStyle = '#9ff6ff';
+      p.fillRect(24, 122, 208, 10);
+    } else if (kind === 'ice') {
+      p.strokeStyle = 'rgba(255,255,255,0.8)';
+      for (let i = 0; i < 9; i++) { p.beginPath(); p.moveTo(dice(0, 256), dice(0, 256)); p.lineTo(dice(0, 256), dice(0, 256)); p.stroke(); }
+    }
+    return picture(canvas, true);
+  }
+
+  // ===== ONE BIG PICTURE WITH EVERY ICON IN IT =====
+  const CELL = 256, ACROSS = 8;
+  let iconSpots = {};
+  function drawIcons(names) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = CELL * ACROSS;
+    const p = canvas.getContext('2d');
+    iconSpots = {};
+    names.forEach((name, i) => {
+      const cx = i % ACROSS, cy = Math.floor(i / ACROSS);
+      iconSpots[name] = [cx, cy];
+      p.save();
+      p.beginPath();
+      p.rect(cx * CELL + 2, cy * CELL + 2, CELL - 4, CELL - 4);
+      p.clip();
+      p.translate((cx + 0.5) * CELL, (cy + 0.5) * CELL);
+      if (ART[name]) onPen(p, ART[name]);
+      else {
+        p.font = '196px sans-serif';
+        p.textAlign = 'center';
+        p.textBaseline = 'middle';
+        p.fillText(name, 0, 12);
+      }
+      p.restore();
+    });
+    return picture(canvas, false);
+  }
+
+  function loadWorldPictures() {
+    if (!gl) return;
+    for (const old of [groundPicture, wallPicture, iconPicture]) if (old) gl.deleteTexture(old);
+    groundPicture = skin('ground');
+    wallPicture = skin(level.skin);
+    iconPicture = drawIcons([...new Set(['white', 'blob', 'ring', 'gear', 'portal', 'zap', 'boss', 'dizzy', '❤️', '⏰', '⭐', level.far,
+      ...level.trees, ...level.baddies.flatMap(b => [b[1], b[5]]), level.drop].filter(Boolean))]);
+
+    const flat = [];
+    const [r, g, b] = rgb(level.ground);
+    quad(flat, [[-130, 0, 130], [130, 0, 130], [130, 0, -130], [-130, 0, -130]], [r, g, b, 1], [[0, 0], [52, 0], [52, 52], [0, 52]]);
+    fillPile(groundPile, flat);
+    const walls = [];
+    for (const s of solids) if (!s.moves) addBlock(walls, s);
+    fillPile(wallPile, walls);
+  }
+
+  // ===== SHAPES MADE OF CORNERS =====
+  function quad(list, corners, color, spots) {
+    for (const i of [0, 1, 2, 0, 2, 3]) list.push(...corners[i], ...color, ...spots[i]);
+  }
+  function cellSpots(name) {
+    const [cx, cy] = iconSpots[name] || iconSpots.white;
+    if (name === 'white') return Array(4).fill([(cx + 0.5) / ACROSS, (cy + 0.5) / ACROSS]);
+    const a = cx / ACROSS, b = cy / ACROSS, size = 1 / ACROSS;
+    return [[a, b + size], [a + size, b + size], [a + size, b], [a, b]];
+  }
+  // Blocks that move are plain colored. Blocks that stay still get the wall picture
+  function addBlock(list, b, see = 1) {
+    const x0 = b.x - b.wide / 2, x1 = b.x + b.wide / 2;
+    const z0 = b.z - b.deep / 2, z1 = b.z + b.deep / 2;
+    const y0 = b.bottom, y1 = b.top;
+    const plain = b.moves || see < 1;
+    const [cx, cy] = iconSpots.white || [0, 0];
+    const middle = [(cx + 0.5) / ACROSS, (cy + 0.5) / ACROSS];
+    const face = (corners, light, u0, u1, v0, v1) => quad(list, corners, [...b.color.map(c => c * light), see],
+      plain ? [middle, middle, middle, middle] : [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map(([u, v]) => [u / 4, -v / 4]));
+    face([[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], 1.1, x0, x1, -z1, -z0);
+    face([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], 0.85, x0, x1, y0, y1);
+    face([[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], 0.6, x0, x1, y0, y1);
+    face([[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], 0.72, z0, z1, y0, y1);
+    face([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], 0.72, z0, z1, y0, y1);
+    if (y0 > 0) face([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], 0.45, x0, x1, z0, z1);
+  }
+  // A picture that always turns to look at you
+  function addIcon(list, name, x, y, z, wide, tall = wide, color = [1, 1, 1, 1]) {
+    const rx = Math.cos(hero.turn) * wide / 2, rz = Math.sin(hero.turn) * wide / 2;
+    quad(list, [[x - rx, y - tall / 2, z - rz], [x + rx, y - tall / 2, z + rz], [x + rx, y + tall / 2, z + rz], [x - rx, y + tall / 2, z - rz]], color, cellSpots(name));
+  }
+  // A picture lying on the floor
+  function addFlat(list, name, x, y, z, half, color) {
+    quad(list, [[x - half, y, z + half], [x + half, y, z + half], [x + half, y, z - half], [x - half, y, z - half]], color, cellSpots(name));
+  }
+
+  function drawWorld() {
+    const wave = Math.sin(hero.bob * 1.1) * 0.05;
+    const eye = [hero.x, hero.y + 1.6 + wave, hero.z];
+    const facing = [Math.sin(hero.turn), Math.cos(hero.turn), Math.sin(hero.look), Math.cos(hero.look)];
+    const tall = 1.25;
+    const lens = [tall * world.height / world.width, tall];
+    const fog = rgb(level.sky[1]);
+
+    gl.viewport(0, 0, world.width, world.height);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.disable(gl.DEPTH_TEST);
+    gl.useProgram(sky.made);
+    gl.uniform4fv(sky.spots.facing, facing);
+    gl.uniform2fv(sky.spots.lens, lens);
+    gl.uniform3fv(sky.spots.fog, fog);
+    gl.uniform3fv(sky.spots.high, rgb(level.sky[0]));
+    gl.uniform1f(sky.spots.stars, level.stars ? 1 : 0);
+    gl.bindVertexArray(wallPile.list);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    gl.enable(gl.DEPTH_TEST);
+    gl.useProgram(things.made);
+    gl.uniform3fv(things.spots.eye, eye);
+    gl.uniform4fv(things.spots.facing, facing);
+    gl.uniform2fv(things.spots.lens, lens);
+    gl.uniform3fv(things.spots.fog, fog);
+    const paint = (p, pic) => {
+      gl.bindTexture(gl.TEXTURE_2D, pic);
+      gl.bindVertexArray(p.list);
+      gl.drawArrays(gl.TRIANGLES, 0, p.many);
+    };
+    paint(groundPile, groundPicture);
+    paint(wallPile, wallPicture);
+    fillPile(movingPile, movingThings());
+    paint(movingPile, iconPicture);
+  }
+
+  function movingThings() {
+    const list = [];
+    // Flat things on the floor go first
+    for (const p of pools) {
+      const glow = 0.92 + Math.sin(realTime * 2) * 0.08;
+      addFlat(list, 'white', p.x, 0.03, p.z, p.half, [...rgb(level.pool, glow), 1]);
+    }
+    for (const s of solids) if (s.moves) addBlock(list, s);
+    for (const e of enemies) if (e.kind !== 'fly' || e.y > 0.5) addFlat(list, 'blob', e.x, 0.06, e.z, e.size * 0.45, [0, 0, 0, 0.35]);
+    for (const m of meteors) addFlat(list, 'ring', m.x, 0.08, m.z, 2.6, [1, 0.1, 0.1, 0.95]);
+    if (boss && boss.doing !== 'dizzy') {
+      const danger = boss.doing !== 'fly';
+      addFlat(list, danger ? 'ring' : 'blob', boss.x, 0.08, boss.z, danger ? 5.8 : 3, danger ? [1, 0.1, 0.2, 1] : [0, 0, 0, 0.35]);
+    }
+
+    // Everything else goes from far away to close up, so see-through parts look right
+    const queue = [];
+    const later = (x, z, paint) => queue.push([(x - hero.x) ** 2 + (z - hero.z) ** 2, paint]);
+    const icon = (name, x, y, z, wide, tall, color) => later(x, z, () => addIcon(list, name, x, y, z, wide, tall, color));
+    for (const t of trees) {
+      // Plants fade away when you are very close, so they never block your view
+      const see = Math.max(0, Math.min(1, (Math.hypot(t.x - hero.x, t.z - hero.z) - 1.5) / 3));
+      icon(t.icon, t.x, t.size * 0.45 + (t.lift || 0), t.z, t.size, t.size, [1, 1, 1, see]);
+    }
+    for (const e of enemies) {
+      const hop = e.kind === 'fly' ? 0 : Math.abs(Math.sin(time * 7 + e.i)) * 0.15;
+      const puff = e.shot && e.shotIn < 0.4 && frozen <= 0 ? 1.15 : 1;     // it swells up before it throws
+      icon(e.icon, e.x, e.y + e.size * 0.46 + hop, e.z, e.size * puff, e.size * puff, e.flash > 0 ? [1, 0.35, 0.35, 1] : undefined);
+    }
+    for (const p of pieces) {
+      if (p.got) continue;
+      icon('gear', p.x, p.y + Math.sin(realTime * 2) * 0.12, p.z, 1.5 * (0.35 + 0.65 * Math.abs(Math.cos(realTime * 1.5))), 1.5);
+      later(p.x, p.z + 0.01, () => addBlock(list, { x: p.x, z: p.z, wide: 0.5, deep: 0.5, bottom: p.y + 1, top: 45, color: [1, 0.85, 0.25] }, 0.4));
+    }
+    for (const g of gifts) icon('❤️', g.x, 0.8 + Math.sin(realTime * 4) * 0.1, g.z, 0.9);
+    for (const s of shots) icon(s.icon, s.x, s.y, s.z, boss ? 1.6 : 1);
+    for (const z of zaps) icon('zap', z.x, z.y, z.z, 0.5);
+    for (const m of meteors) icon(level.drop, m.x + m.left * 4, 1 + m.left * 16, m.z, 3);
+    for (const s of sparks) icon('zap', s.x, s.y, s.z, 0.3, 0.3, [...s.color, Math.max(0, s.left / 0.7)]);
+    lasers.forEach((l, i) => {
+      if (laserOn(i)) for (const y of [0.5, 1.4, 2.3, 3.2]) later(l.x, l.z, () => addBlock(list, { x: l.x, z: l.z, wide: 6, deep: 0.16, bottom: y, top: y + 0.16, color: [1, 0.15, 0.35], moves: true }));
+      else if (laserSoon(i)) later(l.x, l.z, () => addBlock(list, { x: l.x, z: l.z, wide: 6, deep: 0.05, bottom: 1.4, top: 1.45, color: [1, 0.5, 0.6], moves: true }));
+    });
+    if (!boss) {
+      const ready = pieces.every(p => p.got);
+      const wobble = 1 + Math.sin(realTime * 3) * 0.05;
+      icon('portal', PORTAL.x, 2.2, PORTAL.z, 3.4 * wobble, 4.4, ready ? undefined : [0.45, 0.45, 0.5, 0.9]);
+    } else {
+      const dizzy = boss.doing === 'dizzy';
+      const shake = boss.doing === 'aim' ? Math.sin(realTime * 60) * 0.2 : 0;
+      icon(dizzy ? 'dizzy' : 'boss', boss.x + shake, boss.y, boss.z, dizzy ? 9.5 : 9, dizzy ? 7.4 : 9, boss.flash > 0 ? [1, 0.4, 0.4, 1] : undefined);
+      if (dizzy) for (let i = 0; i < 3; i++) {
+        const turn = realTime * 3 + i * 2.1;
+        icon('⭐', boss.x + Math.cos(turn) * 3.5, boss.y + 4.4, boss.z + Math.sin(turn) * 3.5, 1.3);
+      }
+    }
+    queue.sort((a, b) => b[0] - a[0]);
+    for (const [, paint] of queue) paint();
+    return list;
+  }
+
+  // ===== FLAT DRAWING: hands, hearts, and home-made icons =====
+  let ink = pen;                // which canvas the helpers below draw on
+  function onPen(p, art) { const old = ink; ink = p; art(); ink = old; }
+  function box(x, y, wide, tall, color, round = 0) {
+    ink.fillStyle = color;
+    ink.beginPath();
+    ink.roundRect(x, y, wide, tall, round);
+    ink.fill();
+  }
+  function circle(x, y, size, color) {
+    ink.fillStyle = color;
+    ink.beginPath();
+    ink.arc(x, y, size, 0, Math.PI * 2);
+    ink.fill();
+  }
+  function shape(color, ...points) {
+    ink.fillStyle = color;
+    ink.beginPath();
+    for (let i = 0; i < points.length; i += 2) ink.lineTo(points[i], points[i + 1]);
+    ink.fill();
+  }
+  function line(color, thick, ...points) {
+    ink.strokeStyle = color;
+    ink.lineWidth = thick;
+    ink.lineCap = 'round';
+    ink.beginPath();
+    for (let i = 0; i < points.length; i += 2) ink.lineTo(points[i], points[i + 1]);
+    ink.stroke();
+  }
+  function emoji(icon, x, y, size) {
+    ink.fillStyle = '#000';
+    ink.font = `${size}px sans-serif`;
+    ink.textAlign = 'center';
+    ink.textBaseline = 'middle';
+    ink.fillText(icon, x, y);
+  }
+  function words(text, x, y, size, color) {
+    ink.font = `${size}px "Arial Black", Arial, sans-serif`;
+    ink.textAlign = 'center';
+    ink.textBaseline = 'middle';
+    ink.lineWidth = 6;
+    ink.lineJoin = 'round';
+    ink.strokeStyle = 'rgba(20,10,50,0.85)';
+    ink.strokeText(text, x, y);
+    ink.fillStyle = color;
+    ink.fillText(text, x, y);
+  }
+
+  function gear(size) {
+    for (let i = 0; i < 8; i++) {
+      ink.save();
+      ink.rotate(i * Math.PI / 4);
+      box(-size * 0.2, -size * 1.25, size * 0.4, size * 0.5, '#d99a12', size * 0.08);
+      ink.restore();
+    }
+    circle(0, 0, size, '#d99a12');
+    circle(0, 0, size * 0.78, '#ffd93d');
+    circle(0, 0, size * 0.32, '#8a5a00');
+  }
+
+  function timeEater(dizzy) {
+    for (let i = 0; i < 10; i++) {
+      const a = i * Math.PI / 5;
+      shape('#7a1f4d', Math.cos(a - 0.25) * 88, Math.sin(a - 0.25) * 88, Math.cos(a) * 124, Math.sin(a) * 124, Math.cos(a + 0.25) * 88, Math.sin(a + 0.25) * 88);
+    }
+    circle(0, 0, 98, '#a12a62');
+    circle(0, 0, 82, '#f7ead0');
+    for (let i = 0; i < 12; i++) circle(Math.cos(i * Math.PI / 6) * 73, Math.sin(i * Math.PI / 6) * 73, 5, '#7a1f4d');
+    for (const x of [-32, 32]) {
+      if (dizzy) {
+        line('#222', 8, x - 13, -32, x + 13, -6);
+        line('#222', 8, x + 13, -32, x - 13, -6);
+      } else {
+        circle(x, -18, 19, '#fff');
+        circle(x, -14, 9, '#c01030');
+        line('#7a1f4d', 10, x * 1.8, -52, x * 0.45, -34);
+      }
+    }
+    ink.fillStyle = '#4a0f2c';
+    ink.beginPath();
+    ink.arc(0, 16, 45, 0, Math.PI);
+    ink.fill();
+    for (let x = -33; x < 33; x += 22) shape('#fff', x, 16, x + 22, 16, x + 11, 33);
+  }
+
+  // Icons that have no emoji. The middle is 0,0 and they go from -128 to 128
+  const ART = {
+    white() { ink.fillStyle = '#fff'; ink.fillRect(-128, -128, 256, 256); },
+    blob() {
+      const soft = ink.createRadialGradient(0, 0, 10, 0, 0, 120);
+      soft.addColorStop(0, '#fff');
+      soft.addColorStop(1, 'rgba(255,255,255,0)');
+      circle(0, 0, 120, soft);
+    },
+    ring() {
+      circle(0, 0, 110, 'rgba(255,255,255,0.4)');
+      ink.strokeStyle = '#fff';
+      ink.lineWidth = 14;
+      ink.stroke();
+    },
+    gear() { gear(88); },
+    zap() { circle(0, 0, 110, '#bff8ff'); circle(0, 0, 70, '#fff'); },
+    portal() {
+      for (let i = 0; i < 7; i++) {
+        ink.fillStyle = `hsl(${260 + i * 14} 90% ${38 + i * 8}%)`;
+        ink.beginPath();
+        ink.ellipse(0, 0, 100 - i * 14, 122 - i * 17, i * 0.12, 0, 7);
+        ink.fill();
+      }
+    },
+    boss() { timeEater(false); },
+    dizzy() { timeEater(true); },
+    ptero() {
+      shape('#9a4f7d', -14, 0, -70, -70, -120, -20, -60, 10);
+      shape('#9a4f7d', 14, 0, 70, -70, 120, -20, 60, 10);
+      circle(0, 20, 34, '#c97aa2');
+      shape('#c97aa2', -14, -20, 0, -80, 16, -20);
+      circle(0, -14, 26, '#c97aa2');
+      shape('#ffb03b', -14, -6, 14, -6, 0, 46);
+      circle(-11, -20, 6, '#222');
+      circle(11, -20, 6, '#222');
+    },
+    mummy() {
+      line('#d8cba8', 30, -30, -10, -88, -30);
+      line('#d8cba8', 30, 30, -10, 88, -30);
+      box(-36, 50, 30, 72, '#cbbd97', 8);
+      box(6, 50, 30, 72, '#cbbd97', 8);
+      box(-46, -34, 92, 96, '#e6dbbd', 22);
+      circle(0, -72, 44, '#e6dbbd');
+      for (const y of [-104, -50, -20, 8, 36]) line('#b8a97f', 5, -36, y, 36, y + 10);
+      box(-34, -86, 68, 24, '#3a3020', 10);
+      circle(-15, -74, 8, '#ffe14d');
+      circle(15, -74, 8, '#ffe14d');
+    },
+    knight() {
+      box(-36, 60, 28, 62, '#59627a', 6);
+      box(8, 60, 28, 62, '#59627a', 6);
+      line('#c3cbdb', 26, 40, -10, 78, 10);
+      line('#e9eef7', 14, 80, 6, 104, -104);
+      line('#8a5a22', 12, 62, -2, 100, 14);
+      box(-46, -30, 92, 98, '#b53b3b', 14);
+      box(-7, -30, 14, 98, '#ffd93d');
+      shape('#4a6fa5', -100, -26, -30, -26, -34, 34, -65, 62, -96, 34);
+      circle(-65, 8, 14, '#ffd93d');
+      box(-40, -104, 80, 80, '#c3cbdb', 26);
+      box(-28, -76, 56, 14, '#22283a', 4);
+      shape('#e8413a', -8, -102, 0, -126, 40, -118, 10, -100);
+    }
+  };
+
+  // ===== STORY PICTURES =====
+  // The middle is 0,0. They go from -260 to 260 across and -90 to 90 down
+  function little(x, y, size, face = 'happy') {        // Tick, the tiny clock
+    ink.save();
+    ink.translate(x, y);
+    ink.scale(size, size);
+    line('#8a5a22', 6, -12, 26, -18, 38);
+    line('#8a5a22', 6, 12, 26, 18, 38);
+    circle(-18, -26, 10, '#ffb03b');
+    circle(18, -26, 10, '#ffb03b');
+    circle(0, 0, 32, '#d99a12');
+    circle(0, 0, 25, '#fff6e0');
+    circle(-9, -4, 4, '#222');
+    circle(9, -4, 4, '#222');
+    ink.strokeStyle = '#222';
+    ink.lineWidth = 3;
+    ink.beginPath();
+    if (face === 'happy') ink.arc(0, 4, 9, 0.2, Math.PI - 0.2);
+    else ink.arc(0, 17, 9, Math.PI + 0.3, -0.3);
+    ink.stroke();
+    if (face === 'sad') circle(12, 6, 3.5, '#4ab8ff');
+    ink.restore();
+  }
+  function bigClock(x, y, size, middle = true) {
+    ink.save();
+    ink.translate(x, y);
+    gear(size);
+    circle(0, 0, size * 0.8, '#fff6e0');
+    for (let i = 0; i < 12; i++) circle(Math.cos(i * Math.PI / 6) * size * 0.68, Math.sin(i * Math.PI / 6) * size * 0.68, size * 0.04, '#5a3a8f');
+    if (middle) {
+      line('#5a3a8f', size * 0.08, 0, 0, 0, -size * 0.5);
+      line('#5a3a8f', size * 0.08, 0, 0, size * 0.35, size * 0.12);
+    }
+    ink.restore();
+  }
+  function monster(x, y, size) {
+    ink.save();
+    ink.translate(x, y);
+    ink.scale(size, size);
+    timeEater(false);
+    ink.restore();
+  }
+  const SCENES = {
+    clock() { bigClock(0, 0, 62); emoji('🦖', -190, 25, 64); emoji('🤖', 190, 25, 60); emoji('☁️', -110, 62, 54); emoji('☁️', 115, 60, 54); },
+    grandpa() { bigClock(110, 0, 60); emoji('👴', -90, 0, 100); emoji('🔧', -10, 35, 44); },
+    smash() { monster(0, 0, 0.7); emoji('💥', -120, 20, 70); emoji('💥', 125, -20, 60); for (const [x, y] of [[-200, -40], [-190, 50], [200, 45], [215, -45]]) { ink.save(); ink.translate(x, y); gear(17); ink.restore(); } },
+    throw() { monster(170, -10, 0.55); emoji('👴', 60, 25, 70); emoji('⌚', -70, -30, 52); emoji('✨', -20, -45, 36); emoji('🤲', -185, 45, 72); },
+    go() { ['🦖', '🦣', '🐫', '🏰', '🏴‍☠️', '🤠', '🚀', '🤖'].forEach((icon, i) => emoji(icon, -210 + i * 60, Math.sin(i * 1.2) * 28, 46)); },
+    tick() { little(0, -4, 1.7); emoji('✨', -110, -20, 50); emoji('✨', 110, 10, 50); },
+    song() { little(-70, 0, 1.4); emoji('🎵', 5, -40, 38); emoji('🎶', 25, 20, 40); emoji('👨', 125, 5, 90); emoji('😂', 195, -45, 38); },
+    shelf() { box(-120, 52, 240, 12, '#8f5a30', 4); little(0, 0, 1.3, 'sad'); emoji('📦', -85, 24, 54); emoji('🧸', 85, 24, 54); },
+    dark() { box(-120, 52, 240, 12, '#4a3020', 4); little(0, 0, 1.3, 'sad'); emoji('🕸️', -190, -40, 80); emoji('🕸️', 200, -45, 70); emoji('🕷️', 130, 0, 30); },
+    bite() { little(-90, -5, 1.6, 'sad'); emoji('⏳', 30, 5, 60); emoji('⏰', 110, 5, 70); emoji('📅', 200, 5, 80); },
+    eater() { monster(0, 0, 0.7); emoji('⛈️', -180, -20, 80); emoji('⛈️', 180, -20, 80); },
+    both() { monster(-120, 0, 0.62); words('=', 10, 0, 70, '#ffd93d'); little(120, -4, 1.5, 'sad'); },
+    hug() { emoji('👴', -60, 0, 110); little(50, 15, 1.2); emoji('❤️', 5, -55, 40); emoji('🎶', 125, -25, 44); },
+    heart() { bigClock(0, 0, 68, false); little(0, -2, 0.9); emoji('🌍', -170, 0, 90); emoji('🎉', 170, 0, 80); }
+  };
+  function drawArt(name) {
+    const p = find('box-art').getContext('2d');
+    p.setTransform(2, 0, 0, 2, 520, 180);
+    const sky = p.createLinearGradient(0, -90, 0, 90);
+    const dark = ['smash', 'throw', 'dark', 'eater', 'both'].includes(name);
+    sky.addColorStop(0, dark ? '#160a33' : '#4b36a8');
+    sky.addColorStop(1, dark ? '#6b2470' : '#b58cf5');
+    p.fillStyle = sky;
+    p.fillRect(-260, -90, 520, 180);
+    onPen(p, SCENES[name]);
+  }
+
+  function draw() {
+    pen.setTransform(zoom, 0, 0, zoom, 0, 0);
+    pen.clearRect(0, 0, viewWide, TALL);
+    if (mode === 'play') {
+      drawWorld();
+      drawFront();
+    } else if (mode === 'win') drawWin();
+    else drawTunnel();
+    if (noteLeft > 0) words(note, viewWide / 2, 130, 25, '#ffd93d');
+  }
+
+  // The swirly time tunnel, also used behind the menus
+  function drawTunnel() {
+    pen.fillStyle = '#1b1444';
+    pen.fillRect(0, 0, viewWide, TALL);
+    const speed = mode === 'travel' ? 1.6 : 0.12;
+    const far = Math.hypot(viewWide, TALL) / 2;
+    pen.save();
+    pen.translate(viewWide / 2, TALL / 2);
+    for (let i = 0; i < 14; i++) {
+      const near = (i / 14 + realTime * speed) % 1;
+      pen.save();
+      pen.rotate(near * 3 + i);
+      pen.globalAlpha = near * 0.7;
+      pen.strokeStyle = `hsl(${250 + i * 9} 80% 60%)`;
+      pen.lineWidth = 3 + near * 22;
+      const size = near * near * far * 1.2;
+      pen.strokeRect(-size, -size, size * 2, size * 2);
+      pen.restore();
+    }
+    pen.restore();
+    if (mode === 'travel') {
+      emoji(level.icon, viewWide / 2, TALL / 2, 90 + (1.5 - travelLeft) * 60);
+      words(level.year, viewWide / 2, TALL - 80, 40, '#ffd93d');
+    }
+  }
+
+  function drawFront() {
+    drawHands();
+    if (frozen > 0) {
+      pen.fillStyle = 'rgba(120,200,255,0.25)';
+      pen.fillRect(0, 0, viewWide, TALL);
+      words('TIME FROZEN', viewWide / 2, 165, 28, '#bff0ff');
+    }
+    if (redFlash > 0) {
+      pen.fillStyle = `rgba(255,30,60,${redFlash * 0.7})`;
+      pen.fillRect(0, 0, viewWide, TALL);
+    }
+    // Where you are aiming
+    const cx = viewWide / 2, cy = TALL / 2;
+    circle(cx, cy, 4.5, 'rgba(20,10,50,0.7)');
+    circle(cx, cy, 3, '#fff');
+
+    for (let i = 0; i < HEARTS; i++) emoji(i < hearts ? '❤️' : '🖤', 30 + i * 32, 30, 26);
+    pieces.forEach((p, i) => {
+      pen.save();
+      pen.globalAlpha = p.got ? 1 : 0.3;
+      pen.translate(viewWide - 34 - i * 46, 34);
+      gear(15);
+      pen.restore();
+    });
+    if (boss) {
+      words('TICK, THE TIME EATER', cx, 24, 18, '#ff8ab5');
+      box(cx - 130, 40, 260, 18, 'rgba(20,10,50,0.75)', 9);
+      if (boss.hits > 0) box(cx - 127, 43, 254 * boss.hits / BOSS_HITS, 12, '#ff3b7a', 6);
+    } else drawCompass(cx);
+  }
+
+  // The arrow points to the closest clock piece, or to the portal
+  function drawCompass(cx) {
+    const left = pieces.filter(p => !p.got);
+    const howFar = p => Math.hypot(p.x - hero.x, p.z - hero.z);
+    const goal = left.length ? left.reduce((a, b) => howFar(a) < howFar(b) ? a : b) : PORTAL;
+    pen.save();
+    pen.translate(cx, 42);
+    circle(0, 0, 30, 'rgba(20,10,50,0.75)');
+    pen.rotate(Math.atan2(goal.x - hero.x, -(goal.z - hero.z)) - hero.turn);
+    shape(left.length ? '#ffd93d' : '#d58cff', 0, -23, 14, 15, 0, 7, -14, 15);
+    pen.restore();
+    words(`${left.length ? 'Clock piece' : 'Portal'} ${Math.round(howFar(goal))} m`, cx, 87, 14, '#fff');
+  }
+
+  function drawHands() {
+    const running = Math.min(1, Math.hypot(hero.vx, hero.vz) / RUN_SPEED);
+    const bobX = Math.sin(hero.bob * 0.9) * 9 * running;
+    const bobY = Math.abs(Math.cos(hero.bob * 0.9)) * 9 * running;
+
+    // Left hand, with the time watch
+    pen.save();
+    pen.translate(viewWide * 0.5 - 235 + bobX, TALL + 6 + bobY - (frozen > 0 ? 40 : 0));
+    pen.rotate(0.35);
+    box(-34, -95, 68, 160, '#ff8a2b', 18);
+    box(-26, -132, 52, 60, '#f0b98a', 20);
+    for (let i = 0; i < 4; i++) box(-27 + i * 14, -154, 12, 38, '#f0b98a', 6);
+    box(22, -128, 14, 36, '#f0b98a', 7);
+    box(-36, -92, 72, 22, '#5a3a8f', 6);
+    const full = frozen > 0 ? frozen / FREEZE_SECONDS : watch;
+    circle(0, -81, 30, '#ffd93d');
+    circle(0, -81, 24, '#1b1444');
+    pen.fillStyle = frozen > 0 ? '#bff0ff' : watch >= 1 ? '#2ef2ff' : '#7a7a9a';
+    pen.beginPath();
+    pen.moveTo(0, -81);
+    pen.arc(0, -81, 22, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * full);
+    pen.fill();
+    if (watch >= 1 && frozen <= 0) {
+      pen.rotate(-0.35);
+      pen.font = '20px "Arial Black", Arial, sans-serif';
+      pen.textAlign = 'center';
+      pen.textBaseline = 'middle';
+      pen.fillStyle = '#1b1444';
+      pen.fillText('F', 28, -76);
+    }
+    pen.restore();
+
+    // Right hand, with the time zapper
+    pen.save();
+    pen.translate(viewWide * 0.5 + 215 - bobX, TALL + 24 + bobY + hero.kick * 16);
+    pen.rotate(-0.38 - hero.kick * 0.08);
+    box(-14, -70, 74, 150, '#ff8a2b', 18);
+    box(-24, -205, 48, 130, '#6a4bd0', 14);
+    box(-16, -196, 32, 100, '#8d6cf0', 10);
+    for (let i = 0; i < 3; i++) box(-30, -190 + i * 26, 60, 9, '#ffd93d', 4);
+    box(-13, -232, 26, 32, '#c9c9e0', 6);
+    circle(0, -232, 13 + hero.kick * 14, hero.kick > 0 ? '#e8feff' : '#2ef2ff');
+    box(-26, -106, 66, 54, '#f0b98a', 20);
+    for (let i = 0; i < 3; i++) box(-32, -102 + i * 16, 36, 13, '#e3a676', 6);
+    pen.restore();
+  }
+
+  function drawWin() {
+    pen.fillStyle = '#0d1440';
+    pen.fillRect(0, 0, viewWide, TALL);
+    for (let i = 0; i < 60; i++) circle((i * 197) % viewWide, (i * 89) % TALL, 1 + i % 3, '#fff');
+    // Fireworks
+    for (let f = 0; f < 6; f++) {
+      const age = (realTime * 0.7 + f / 6) % 1;
+      const round = Math.floor(realTime * 0.7 + f / 6) * 7 + f;
+      const x = (round * 283) % viewWide, y = 60 + (round * 131) % 330;
+      pen.globalAlpha = 1 - age;
+      for (let i = 0; i < 16; i++) circle(x + Math.cos(i * 0.393) * age * 110, y + Math.sin(i * 0.393) * age * 110 + age * age * 50, 5, `hsl(${round * 67 % 360} 100% 65%)`);
+    }
+    pen.globalAlpha = 1;
+    emoji(['🌍', '🌎', '🌏'][Math.floor(realTime * 2) % 3], viewWide / 2, TALL / 2, 240);
+  }
+
+  requestAnimationFrame(everyFrame);
+</script>
+</body>
+</html>

@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Turnip Pirates</title>
+<style>
+  /* ===== LOOKS ===== */
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { background: #143d4a; color: #fff; min-height: 100vh; font-family: 'Arial Black', Arial, sans-serif;
+    display: flex; flex-direction: column; align-items: center; justify-content: safe center; overflow-x: hidden; }
+  #stage { position: relative; width: min(100vw, 177.7vh); }
+  canvas { display: block; width: 100%; aspect-ratio: 16 / 9; }
+  .screen { position: absolute; inset: 0; background: #143d4ae0; display: flex; flex-direction: column;
+    align-items: center; justify-content: safe center; gap: 14px; padding: 14px; text-align: center; overflow: auto; }
+  h1 { font-size: clamp(34px, 8vw, 88px); line-height: 1; color: #ffd8ef; text-shadow: 5px 5px 0 #b0307c; }
+  p, table { font: bold clamp(13px, 1.7vw, 18px)/1.4 Arial, sans-serif; }
+  td, th { padding: 3px 14px; }
+  button { font: inherit; font-size: clamp(15px, 2vw, 21px); padding: 11px 20px; border-radius: 14px; border: 4px solid #fff;
+    background: #b0307c; color: #fff; cursor: pointer; }
+  button:hover { background: #8c2160; }
+  button:focus-visible { outline: 5px solid #ffe45c; outline-offset: 2px; }
+  a { color: #fff; font-size: 15px; }
+  .row { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; }
+  #cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; width: 100%; max-width: 860px; }
+  #cards button { padding: 8px; font-size: clamp(14px, 1.7vw, 18px); }
+  #cards canvas { width: 100%; max-width: 150px; margin: 0 auto; aspect-ratio: 1; }
+  #cards small { display: block; font: bold 13px/1.3 Arial, sans-serif; }
+  #touch { width: 100%; display: flex; justify-content: space-between; padding: 12px; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #touch button { min-width: 60px; height: 60px; padding: 0 12px; touch-action: none; }
+  @media (max-width: 700px) { .screen { position: fixed; } #cards { grid-template-columns: repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="game" width="960" height="540" role="img" aria-label="A hare guards a turnip garden from a pirate airship"></canvas>
+  <section class="screen" id="menu">
+    <h1 id="heading">TURNIP PIRATES</h1>
+    <p id="message">Captain Zazu Fizz wants every turnip on the floating island!<br>Splat the airship with mud, and splat the hook to save a stolen turnip.</p>
+    <div class="row"><button id="solo">1 Player</button><button id="duo">2 Players</button><button id="next" hidden>Next ship</button></div>
+    <p id="best"></p>
+    <table>
+      <tr><th></th><th>Move</th><th>Actions</th></tr>
+      <tr><th>Gardener</th><td>A D</td><td>W jump, F throw mud</td></tr>
+      <tr><th>Captain Zazu</th><td>Left, Right</td><td>Down drops hook, L drops stink jelly</td></tr>
+    </table>
+    <p>In 1 Player, the arrow keys and Space also move, jump and throw. Catch falling gifts for help! V changes the view, P pauses, M turns sound off.</p>
+    <a href="../index.html">All games</a>
+  </section>
+  <section class="screen" id="pick" hidden>
+    <h1 id="pickText" style="font-size:clamp(26px,5vw,52px)"></h1>
+    <div id="cards"></div>
+    <button id="back">Back</button>
+  </section>
+</div>
+<div id="touch" hidden>
+  <div class="row"><button data-k="left" aria-label="Left">◀</button><button data-k="right" aria-label="Right">▶</button></div>
+  <div class="row"><button data-k="jump">Jump</button><button data-k="throw">Mud</button></div>
+</div>
+
+<script>
+// ===== EASY THINGS TO CHANGE =====  hp = hits to beat the ship, wait = ticks between tricks (60 = 1 second)
+const SHIPS = [
+  { name: 'The Leaky Teapot', hp: 13, speed: 2.0, wait: 122, color: '#e08a3c', trick: 'plop', sky: ['#48b6c9', '#ffe3c2'] },
+  { name: 'The Rude Balloon', hp: 15, speed: 2.4, wait: 101, color: '#5b8def', trick: 'sneeze', sky: ['#7cc7f0', '#e9f7d0'] },
+  { name: 'Gloria the Colossal Goose', hp: 23, speed: 2.2, wait: 115, color: '#f4f1e6', trick: 'plop', sky: ['#e8785a', '#ffe08a'], boss: 'goose' },
+  { name: 'The Mega Trousers', hp: 17, speed: 2.6, wait: 88, color: '#8e5bd0', trick: 'bounce', sky: ['#f0a35d', '#fff0b8'] },
+  { name: 'The Wobbly Bathtub', hp: 18, speed: 2.9, wait: 81, color: '#4fc3b0', trick: 'wiggle', sky: ['#4a7fb5', '#bfe8e0'] },
+  { name: 'Professor Inkblot', hp: 29, speed: 2.5, wait: 94, color: '#e0607e', trick: 'wiggle', sky: ['#1f5f6b', '#8fd6c4'], boss: 'octopus' },
+  { name: 'The Nosy Pickle', hp: 19, speed: 3.1, wait: 74, color: '#7fae3a', trick: 'chase', sky: ['#c06c9c', '#ffd3b0'] },
+  { name: 'The Angry Pudding', hp: 20, speed: 3.2, wait: 68, color: '#c9543f', trick: 'split', sky: ['#6a4c93', '#f7a072'] },
+  { name: 'The Soggy Sofa', hp: 22, speed: 3.4, wait: 62, color: '#b58a5a', trick: 'rain', sky: ['#5f7285', '#c3ced6'] },
+  { name: 'The Turnipator 9000', hp: 38, speed: 2.9, wait: 74, color: '#d85aa6', trick: 'mix', sky: ['#1d1f4b', '#8d4f8f'], boss: 'robot' },
+];
+// speed = running, jump = how high, wait = ticks between throws, power = damage, mud = size of the mud
+const HEROES = {
+  thistle: { name: 'Thistle', about: 'Hare. Quick feet and fast throws.',            speed: 5.4, jump: 13, wait: 20, power: 1, mud: 10, color: '#a8683c' },
+  bramble: { name: 'Bramble', about: 'Hedgehog. Throws two mud balls at once.',      speed: 4.8, jump: 12, wait: 32, power: 1, mud: 9,  color: '#8d7468' },
+  puddle:  { name: 'Puddle',  about: 'Frog. Leaps up and boots the hook away.',      speed: 5.2, jump: 19, wait: 24, power: 1, mud: 10, color: '#6dbb4a' },
+  dozer:   { name: 'Dozer',   about: 'Mole. Slow, but throws gigantic mud.',         speed: 4.2, jump: 11, wait: 48, power: 3, mud: 20, color: '#5d5a78' }
+};
+// Tricks: plop = one jelly, sneeze = three at once, bounce = hops along the ground, wiggle = swings side to side,
+// chase = follows you, split = breaks in two, rain = five at once, mix = a surprise every time
+const TRICKS = ['plop', 'sneeze', 'bounce', 'wiggle', 'chase', 'split', 'rain'];
+const SHOUTS = {
+  start:  ['Hand over the root vegetables!', 'I have a hat! Obey me!', 'Gloria! HONK at them!', 'Fear my enormous trousers!', 'Do not look, I am rinsing!', 'Professor, make a mess!', 'Dill with it!', 'I wobble with RAGE!', 'Nobody sit down!', 'I built a turnip to steal turnips!'],
+  hit:    ['Not the paintwork!', 'I just washed this!', 'Mud is cheating!', 'My second-best hat!'],
+  steal:  ['Mine! All mine!', 'Get in my soup!', 'Finders keepers!'],
+  saved:  ['Put that back... up!', 'My lovely hook!', 'Rude!'],
+  dizzy:  ['Smell that? Genius!', 'Ha! Jellied!', 'That took me all week!']
+};
+const TURNIPS = 6, DIZZY = 35, SAFE = 110, JELLY_WAIT = 105, BOSS_WAIT = 300, GIFT_WAIT = 480;   // BOSS_WAIT = ticks between big boss attacks
+const W = 960, GROUND = 450, SHIP_Y = 105, INK = '#24303a';
+
+const $ = id => document.getElementById(id);
+let ctx = $('game').getContext('2d');
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let firstPerson = true;   // V swaps between first person and side view
+let losses = 0;   // every loss in a row makes the ship weaker, so the next try is easier
+let G = null, two = false, hero = 'thistle', level = 0, playing = false, paused = false;
+
+// ===== SOUND =====
+let audio, muted = false;
+function beep(from, to, len, type = 'square', vol = 0.07) {
+  if (muted || !audio) return;
+  const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+  o.type = type; o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + len);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + len);
+  o.connect(g).connect(audio.destination); o.start(t); o.stop(t + len);
+}
+
+// A bouncy little tune. The numbers are steps up from the lowest note, and null is a rest
+const TUNE = [0, null, 7, 4, 9, null, 7, null, 2, null, 9, 5, 11, null, 9, null, 0, 4, 7, null, 12, null, 9, 7, 5, null, 4, 2, 0, null, null, null];
+function music() {
+  const pace = G.ship.boss ? 9 : 12; if (G.t % pace) return;
+  const i = G.t / pace % TUNE.length, base = G.ship.boss ? 220 : 294, note = TUNE[i];
+  if (note !== null) { const f = base * 2 ** (note / 12); beep(f, f * 0.99, 0.16, 'triangle', 0.035); }
+  if (i % 4 === 0) beep(base / 2, base / 2.1, 0.18, 'sine', 0.06);
+}
+
+// ===== KEYS AND TOUCH =====
+const held = new Set();
+const HARE_KEYS = { KeyA: 'left', KeyD: 'right', KeyW: 'jump', KeyF: 'throw' };
+const SOLO_KEYS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'jump', Space: 'throw' };
+const ZAZU_KEYS = { ArrowLeft: 'zleft', ArrowRight: 'zright', ArrowDown: 'hook', KeyL: 'jelly' };
+const action = code => HARE_KEYS[code] || (two ? ZAZU_KEYS : SOLO_KEYS)[code];
+addEventListener('keydown', e => {
+  if (e.code === 'KeyM' && !e.repeat) muted = !muted;
+  if (!playing) return;
+  if (e.code === 'KeyV' && !e.repeat) firstPerson = !firstPerson;
+  if (e.code === 'KeyP' && !e.repeat) { paused = !paused; held.clear(); }
+  if (action(e.code)) { held.add(action(e.code)); e.preventDefault(); }
+});
+addEventListener('keyup', e => held.delete(action(e.code)));
+addEventListener('blur', () => { held.clear(); if (playing) paused = true; });
+$('game').addEventListener('pointerdown', () => { paused = false; });
+for (const b of document.querySelectorAll('#touch button')) {
+  b.addEventListener('pointerdown', e => { e.preventDefault(); paused = false; held.add(b.dataset.k); });
+  for (const n of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(n, () => held.delete(b.dataset.k));
+}
+
+// ===== START AND FINISH =====
+function start(players2, lv) {
+  two = players2; level = lv;
+  audio = audio || new AudioContext(); audio.resume();
+  const help = two ? 1 : 1 - Math.min(losses, 4) * 0.12;
+  const s = { ...SHIPS[lv], hp: Math.ceil(SHIPS[lv].hp * help) };
+  G = { t: 0, hare: { x: 480, y: 0, vy: 0, face: 1, wait: 0, dizzy: 0, safe: 0, ...HEROES[hero], wait: 0 },
+    ship: { ...s, max: s.hp, x: 480, wait: 90, jellyWait: 60, goal: 200, flash: 0 },
+    say: null, hook: null, mud: [], jelly: [], waves: [], beams: [], bossWait: 200, gifts: [], giftWait: 200, rapid: 0, bubble: false, pop: null, bits: [],
+    turnips: Array.from({ length: TURNIPS }, (_, i) => ({ x: 105 + i * 150, y: GROUND, state: 'safe' })) };
+  shout('start', lv); held.clear(); paused = false; playing = true;
+  $('menu').hidden = $('pick').hidden = true;
+  $('touch').hidden = two || !matchMedia('(pointer: coarse)').matches;
+  document.activeElement.blur();
+}
+function finish(won) {
+  playing = false; held.clear();
+  const name = HEROES[hero].name, more = won && !two && level < SHIPS.length - 1, again = !won && !two;
+  if (won && !two) saveBest(level + 1);
+  losses = again ? losses + 1 : 0;
+  $('heading').textContent = won ? (more ? 'SPLAT!' : name.toUpperCase() + ' WINS!') : 'ZAZU WINS!';
+  $('message').textContent = more ? `${SHIPS[level].name} is ${SHIPS[level].boss ? 'beaten' : 'sunk'}! Here comes ${SHIPS[level + 1].name}.`
+    : won ? 'The turnips are safe. The Captain has gone home for a bath.' : 'Every turnip is gone. It is turnip soup for the pirates tonight!' + (again ? ' The ship is tired now, so the next try is easier.' : '');
+  $('next').textContent = more ? 'Next ship' : 'Try again';
+  $('next').onclick = () => start(false, more ? level + 1 : level);
+  $('next').hidden = !(more || again); $('touch').hidden = true; $('menu').hidden = false; showBest();
+  $(more || again ? 'next' : two ? 'duo' : 'solo').focus();
+  won ? beep(400, 1200, 0.5) : beep(400, 80, 0.7, 'sawtooth');
+}
+// Remember how many ships have been sunk, so you can start from there next time
+function getBest() { try { return clamp(+localStorage.getItem('turnip-pirates-best') || 0, 0, SHIPS.length); } catch { return 0; } }
+function saveBest(n) { try { if (n > getBest()) localStorage.setItem('turnip-pirates-best', n); } catch {} }
+function showBest() { $('best').textContent = `Ships sunk: ${getBest()} of ${SHIPS.length}`; }
+
+// ===== PICK A CHARACTER, THEN A SHIP =====
+function card(name, about, paint, onPick, locked) {
+  const b = document.createElement('button'), c = document.createElement('canvas'), small = document.createElement('small');
+  c.width = c.height = 240; small.textContent = about; b.append(c, name, small); b.disabled = locked;
+  if (locked) b.style.opacity = 0.45;
+  const main = ctx; ctx = c.getContext('2d'); ctx.lineWidth = 4; ctx.strokeStyle = INK; ctx.lineJoin = 'round';
+  paint(); ctx = main;
+  b.onclick = onPick; $('cards').append(b);
+}
+function pickHero(players2) {
+  losses = 0;
+  two = players2; $('menu').hidden = true; $('pick').hidden = false; $('cards').replaceChildren();
+  $('pickText').textContent = two ? 'Player 1: pick a gardener' : 'Pick your character';
+  for (const id in HEROES) card(HEROES[id].name, HEROES[id].about, () => {
+    ctx.translate(120, 212); ctx.scale(1.55, 1.55);
+    drawHero({ ...HEROES[id], x: 0, y: -GROUND, face: 1, dizzy: 0, safe: 0 }, id, 0);
+  }, () => { hero = id; pickShip(); });
+  $('back').onclick = () => { $('pick').hidden = true; $('menu').hidden = false; };
+  $('cards').firstChild.focus();
+}
+function pickShip() {
+  $('cards').replaceChildren();
+  $('pickText').textContent = two ? 'Player 2: pick an airship' : 'Pick a ship to fight';
+  SHIPS.forEach((s, i) => {
+    const locked = !two && i > getBest();
+    card(s.name, locked ? 'Sink the ship before it first' : (s.boss ? 'BOSS! ' : '') + 'Level ' + (i + 1), () => {
+      ctx.translate(120, 130); drawShip({ ...s, x: 0, flash: 0 }, 0, -SHIP_Y);
+    }, () => start(two, i), locked);
+  });
+  $('back').onclick = () => pickHero(two);
+  [...$('cards').children].filter(b => !b.disabled).pop().focus();
+}
+$('solo').onclick = () => pickHero(false);
+$('duo').onclick = () => pickHero(true);
+
+// ===== ONE TICK OF THE GAME (60 every second) =====
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function splat(x, y, color, n = 10) {
+  for (let i = 0; i < n; i++) G.bits.push({ x, y, vx: Math.random() * 8 - 4, vy: -Math.random() * 6, life: 35, color });
+}
+function shout(kind, n) {
+  const list = SHOUTS[kind];
+  G.say = { text: list[n ?? Math.floor(Math.random() * list.length)], life: 110 };
+}
+function dropHook() {
+  if (G.hook || G.ship.wait > 0) return;
+  G.hook = { x: G.ship.x, y: SHIP_Y + 50, down: true, loot: null }; beep(300, 150, 0.2, 'triangle');
+}
+function dropJelly() {
+  if (G.ship.jellyWait > 0) return;
+  const kind = G.ship.trick, trick = kind === 'mix' ? TRICKS[Math.floor(Math.random() * TRICKS.length)] : kind;
+  const side = G.hare.x < G.ship.x ? -1 : 1;
+  for (const vx of { sneeze: [-2.5, 0, 2.5], rain: [-5, -2.5, 0, 2.5, 5], bounce: [side * 2.5] }[trick] || [0])
+    G.jelly.push({ x: G.ship.x, y: SHIP_Y + 50, vx, vy: 1, hops: trick === 'bounce' ? 3 : 0, trick, age: 0 });
+  G.ship.jellyWait = JELLY_WAIT; beep(700, 300, 0.2, 'sine');
+}
+function computerZazu() {
+  const s = G.ship, d = s.goal - s.x;
+  if (Math.abs(d) > s.speed) s.x += Math.sign(d) * s.speed;
+  else {
+    const left = G.turnips.filter(t => t.state === 'safe');
+    if (left.some(t => Math.abs(t.x - s.x) < 25)) dropHook();
+    if (!G.hook && s.wait <= 0 || Math.random() < 0.03)
+      s.goal = left.length ? left[Math.floor(Math.random() * left.length)].x : 100 + Math.random() * 760;
+  }
+  if (Math.abs(s.x - G.hare.x) < 50 && Math.random() < 0.05 + level * 0.012) dropJelly();
+}
+// ===== GIFTS ===== they float down in 1 Player. Stand under one to catch it
+const GIFTS = { rapid: 'HOT PAWS! SUPER FAST MUD!', bubble: 'BUBBLE SHIELD!', seed: 'A TURNIP GREW BACK!' };
+function giftTick() {
+  const h = G.hare, gone = G.turnips.find(t => t.state === 'gone');
+  if (G.rapid) G.rapid--;
+  if (G.pop && --G.pop.life <= 0) G.pop = null;
+  if (--G.giftWait <= 0) {
+    G.giftWait = GIFT_WAIT;
+    const kind = gone && Math.random() < 0.6 ? 'seed' : Math.random() < 0.5 ? 'rapid' : 'bubble';
+    G.gifts.push({ kind, x: clamp(h.x + Math.random() * 400 - 200, 70, W - 70), y: 60, life: 600 });
+  }
+  for (const g of G.gifts) {
+    g.y = Math.min(GROUND - 20, g.y + 2); g.life--;
+    if (Math.abs(g.x - h.x) > 55 || g.y < GROUND + h.y - 110) continue;
+    g.life = 0; G.pop = { text: GIFTS[g.kind], life: 100 }; beep(500, 1500, 0.3, 'triangle');
+    if (g.kind === 'rapid') G.rapid = 420;
+    if (g.kind === 'bubble') G.bubble = true;
+    if (g.kind === 'seed') { if (gone) Object.assign(gone, { x: 105 + G.turnips.indexOf(gone) * 150, y: GROUND, state: 'safe' }); else G.bubble = true; }
+  }
+  G.gifts = G.gifts.filter(g => g.life > 0);
+}
+
+// ===== BOSSES ===== goose = giant egg that shakes the ground, octopus = wall of ink with one gap, robot = laser
+function dizzy(color) {
+  const h = G.hare;
+  if (h.safe) return;
+  if (G.bubble) { G.bubble = false; h.safe = 60; G.pop = { text: 'BUBBLE SAVED YOU!', life: 70 }; beep(900, 300, 0.2, 'sine'); return; }
+  h.goo = color;
+  h.dizzy = DIZZY; h.safe = DIZZY + SAFE; shout('dizzy'); splat(h.x, GROUND + h.y - 38, color, 16); beep(500, 90, 0.4, 'sawtooth');
+}
+function wave(x) { G.waves.push({ x, vx: -5 }, { x, vx: 5 }); beep(120, 40, 0.4, 'sawtooth'); }
+function bossTick() {
+  const s = G.ship, h = G.hare, angry = s.hp < s.max / 2;
+  if (s.boss && --G.bossWait <= 0) {
+    G.bossWait = angry ? BOSS_WAIT * 0.6 : BOSS_WAIT;
+    if (s.boss === 'goose') { G.jelly.push({ x: s.x, y: SHIP_Y + 50, vx: 0, vy: 1, hops: 0, trick: 'egg', age: 0 }); beep(350, 200, 0.4, 'sawtooth'); }
+    if (s.boss === 'octopus') {
+      const gap = clamp(h.x + Math.random() * 360 - 180, 130, W - 130);   // stand here to stay clean
+      for (let x = 40; x < W; x += 62) if (Math.abs(x - gap) > 85) G.jelly.push({ x, y: -20, vx: 0, vy: 0.2, hops: 0, trick: 'ink', age: 0 });
+    }
+    if (s.boss === 'robot') {
+      for (let i = 0; i < (angry ? 3 : 2); i++) G.beams.push({ x: null, t: -i * 55 });
+      if (angry) wave(s.x);
+    }
+  }
+  for (const w of G.waves) { w.x += w.vx; if (Math.abs(w.x - h.x) < 26 && h.y > -28) dizzy('#ffe45c'); }
+  G.waves = G.waves.filter(w => w.x > 0 && w.x < W);
+  for (const b of G.beams) {   // the laser aims, waits, then fires
+    if (++b.t === 1) { b.x = h.x; beep(900, 1400, 0.3, 'sine'); }
+    if (b.t === 65) beep(1200, 100, 0.3, 'sawtooth');
+    if (b.t >= 65 && Math.abs(b.x - h.x) < 42) dizzy('#ff5f7e');
+  }
+  G.beams = G.beams.filter(b => b.t < 80);
+}
+function dropLoot() {
+  const h = G.hook;
+  if (h.loot) h.loot.state = 'falling';
+  G.hook = null; G.ship.wait = SHIPS[level].wait;
+}
+function tick() {
+  const h = G.hare, s = G.ship; G.t++;
+  if (G.say && --G.say.life <= 0) G.say = null;
+  for (const k of ['wait', 'dizzy', 'safe']) if (h[k] > 0) h[k]--;
+  for (const k of ['wait', 'jellyWait', 'flash']) if (s[k] > 0) s[k]--;
+
+  // Thistle the hare
+  if (!h.dizzy) {
+    const dir = held.has('right') - held.has('left');
+    h.v = (h.v || 0) + (dir * h.speed - (h.v || 0)) * 0.3;
+    h.x = clamp(h.x + h.v, 40, W - 40); if (dir) h.face = dir;
+    if (held.has('jump') && h.y === 0) { h.vy = -h.jump; beep(250, 500, 0.12, 'triangle'); }
+    if (held.has('throw') && !h.wait) {
+      for (const dx of hero === 'bramble' ? [-20, 20] : [0])
+        G.mud.push({ x: h.x + dx, y: GROUND + h.y - 75, vy: -11, r: h.mud, power: h.power });
+      h.wait = h.full = Math.round(HEROES[hero].wait * (G.rapid ? 0.45 : 1)); beep(200, 420, 0.08);
+    }
+  }
+  h.vy += 0.65; h.y += h.vy; if (h.y >= 0) { h.y = 0; h.vy = 0; }
+
+  // Captain Zazu
+  if (two) {
+    s.x += (held.has('zright') - held.has('zleft')) * s.speed * 1.4;
+    if (held.has('hook')) dropHook();
+    if (held.has('jelly')) dropJelly();
+  } else computerZazu();
+  s.x = clamp(s.x, 90, W - 90);
+
+  // The hook goes down, grabs a turnip, and comes back up
+  if (G.hook) {
+    const k = G.hook; k.y += k.down ? 3 + level * 0.15 : -1.6 - level * 0.07;
+    if (k.down && k.y >= GROUND - 22) {
+      k.down = false;
+      k.loot = G.turnips.find(t => t.state === 'safe' && Math.abs(t.x - k.x) < 45) || null;
+      if (k.loot) { k.loot.state = 'hooked'; beep(500, 250, 0.25, 'sawtooth'); }
+    }
+    if (k.loot) { k.loot.x = k.x; k.loot.y = k.y + 28; }
+    if (!k.down && k.y < SHIP_Y + 45) {
+      if (k.loot) { k.loot.state = 'gone'; shout('steal'); k.loot = null; beep(600, 100, 0.4, 'sawtooth'); }
+      dropLoot();
+    }
+  }
+  for (const t of G.turnips) if (t.state === 'falling') { t.y += 7; if (t.y >= GROUND) { t.y = GROUND; t.state = 'safe'; splat(t.x, GROUND, '#7a4f2c', 6); } }
+
+  // Puddle can boot the hook in mid-air
+  if (hero === 'puddle' && G.hook && h.y < -20 && !h.dizzy && Math.abs(G.hook.x - h.x) < 45 && Math.abs(G.hook.y - (GROUND + h.y - 45)) < 60) {
+    if (G.hook.loot) shout('saved');
+    splat(G.hook.x, G.hook.y, '#ffe45c'); dropLoot(); beep(300, 900, 0.15);
+  }
+
+  // Mud flies up
+  for (const m of G.mud) {
+    m.y += m.vy;
+    const near = (o, d) => o && Math.abs(o.x - m.x) < d;   // mud curves toward the hook first, then the ship
+    const aim = near(G.hook, 120) && G.hook.y < m.y + 20 ? G.hook : near(s, 200) ? s : null;
+    if (aim) m.x += clamp(aim.x - m.x, -6, 6);
+    const k = G.hook;
+    if (k && Math.abs(m.x - k.x) < 24 + m.r && Math.abs(m.y - k.y) < 24 + m.r) { m.dead = true; splat(k.x, k.y, '#7a4f2c'); if (k.loot) shout('saved'); dropLoot(); beep(300, 700, 0.15); }
+    else if (Math.abs(m.x - s.x) < 85 && m.y < SHIP_Y + 38) { m.dead = true; s.hp -= m.power; s.flash = 8; if (Math.random() < 0.2) shout('hit'); splat(m.x, m.y, '#7a4f2c'); beep(180, 70, 0.15); }
+    if (m.y < -20) m.dead = true;
+  }
+  G.mud = G.mud.filter(m => !m.dead);
+
+  // Stink jelly falls down
+  bossTick(); if (!two) giftTick(); music();
+  const fresh = [];
+  for (const j of G.jelly) {
+    j.vy += 0.07; j.y += j.vy; j.x += j.vx; j.age++;
+    if (j.trick === 'wiggle') j.x += Math.cos(j.age / 9) * 7;
+    if (j.trick === 'chase') j.x += clamp(h.x - j.x, -2.2, 2.2);
+    if (j.trick === 'split' && j.y > 270) {
+      j.dead = true; splat(j.x, j.y, '#a6e34b', 5);
+      for (const vx of [-2.8, 2.8]) fresh.push({ x: j.x, y: j.y, vx, vy: 0, hops: 0, trick: 'plop', age: 0 });
+      continue;
+    }
+    if (!h.safe && Math.abs(j.x - h.x) < (j.trick === 'egg' ? 52 : 38) && Math.abs(j.y - (GROUND + h.y - 38)) < 42) {
+      j.dead = true; dizzy(j.trick === 'ink' ? '#4a3f8c' : '#a6e34b');
+    } else if (j.y > GROUND && j.hops > 0) { j.hops--; j.y = GROUND; j.vy = -4; beep(150, 400, 0.12, 'sine'); }
+    else if (j.y > GROUND) { if (j.trick === 'egg') wave(j.x); j.dead = true; splat(j.x, GROUND, '#a6e34b', 8); }
+  }
+  G.jelly = G.jelly.filter(j => !j.dead).concat(fresh);
+  for (const p of G.bits) { p.vy += 0.4; p.x += p.vx; p.y += p.vy; p.life--; }
+  G.bits = G.bits.filter(p => p.life > 0);
+
+  if (s.hp <= 0) finish(true);
+  else if (G.turnips.every(t => t.state === 'gone')) finish(false);
+}
+
+// ===== DRAWING =====
+function oval(x, y, rx, ry, fill, tilt = 0) {
+  ctx.beginPath(); ctx.ellipse(x, y, rx, ry, tilt, 0, 7); ctx.fillStyle = fill; ctx.fill(); ctx.stroke();
+}
+function dot(x, y, r, fill = INK) { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = fill; ctx.fill(); }
+function words(text, x, y, size, align = 'left') {
+  ctx.font = `900 ${size}px "Arial Black", Arial`; ctx.textAlign = align; ctx.lineWidth = 6; ctx.strokeStyle = INK;
+  ctx.strokeText(text, x, y); ctx.fillStyle = '#fff'; ctx.fillText(text, x, y); ctx.lineWidth = 4;
+}
+function drawTurnip(t) {
+  if (t.state === 'gone') return;
+  const y = t.y - 20;
+  oval(t.x - 9, y - 27, 6, 15, '#55a84a', -0.5); oval(t.x + 9, y - 27, 6, 15, '#55a84a', 0.5);
+  oval(t.x, y, 25, 21, '#fff4f9');
+  ctx.beginPath(); ctx.ellipse(t.x, y, 25, 21, 0, Math.PI, 0); ctx.fillStyle = '#d85aa6'; ctx.fill(); ctx.stroke();
+  dot(t.x - 8, y + 6, 3); dot(t.x + 8, y + 6, 3);
+}
+function drawHero(h, kind, t) {
+  const c = h.color;
+  ctx.save(); ctx.translate(h.x, GROUND + h.y); ctx.scale(h.face, 1);
+  if (h.dizzy) ctx.rotate(Math.sin(t / 4) * 0.2);
+  else if (h.safe && t % 8 < 4) ctx.globalAlpha = 0.5;
+  if (kind === 'bramble') {   // prickles go behind everything else
+    ctx.beginPath();
+    for (let i = 0; i <= 22; i++) { const a = i / 22 * Math.PI * 2, d = i % 2 ? 34 : 47; ctx.lineTo(-6 + Math.cos(a) * d, -46 + Math.sin(a) * d * 0.95); }
+    ctx.closePath(); ctx.fillStyle = '#4b3a35'; ctx.fill(); ctx.stroke();
+  }
+  const foot = kind === 'puddle' ? 19 : 13;
+  oval(-13, -4, foot, 7, c); oval(13, -4, foot, 7, c);
+  if (kind === 'thistle') { oval(-13, -92, 7, 29, c, -0.45); oval(3, -96, 7, 30, c, 0.05); }
+  oval(0, -26, 23, 24, c);
+  ctx.beginPath(); ctx.roundRect(-17, -36, 34, 32, 7);
+  ctx.fillStyle = { thistle: '#2f8f83', bramble: '#d9573f', puddle: '#f2a93b', dozer: '#e8c23a' }[kind]; ctx.fill(); ctx.stroke();
+  if (kind === 'puddle') {
+    oval(0, -56, 30, 19, c); oval(-13, -76, 11, 11, c); oval(15, -76, 11, 11, c);
+    dot(-12, -77, 5); dot(17, -77, 5);
+    ctx.beginPath(); ctx.arc(4, -58, 17, 0.3, 2.8); ctx.stroke();
+  } else if (kind === 'dozer') {
+    oval(-24, -26, 9, 13, '#f3b6a6', 0.4); oval(24, -26, 9, 13, '#f3b6a6', -0.4);
+    oval(0, -58, 25, 21, c); oval(20, -52, 13, 8, '#f3b6a6'); dot(31, -53, 5, '#e2708f');
+    oval(-3, -65, 9, 9, '#bfeaf5'); oval(15, -65, 9, 9, '#bfeaf5'); dot(-2, -65, 3); dot(16, -65, 3);
+    ctx.beginPath(); ctx.arc(0, -74, 21, Math.PI, 0); ctx.closePath(); ctx.fillStyle = '#e8483f'; ctx.fill(); ctx.stroke();
+  } else {
+    oval(0, -58, 25, 21, c); oval(13, -50, 13, 9, '#f0d3b0');
+    dot(4, -62, 4); dot(17, -62, 4); dot(kind === 'bramble' ? 26 : 20, -53, kind === 'bramble' ? 6 : 4, kind === 'bramble' ? INK : '#e2708f');
+    if (kind === 'thistle') {
+      oval(0, -76, 33, 6, '#f2cf5b'); ctx.beginPath(); ctx.arc(0, -77, 17, Math.PI, 0); ctx.fillStyle = '#f2cf5b'; ctx.fill(); ctx.stroke();
+    }
+  }
+  ctx.restore();
+  if (h.dizzy) for (let i = 0; i < 3; i++) dot(h.x + Math.cos(t / 8 + i * 2.1) * 34, GROUND + h.y - 105 + Math.sin(t / 8 + i * 2.1) * 8, 6, '#ffe45c');
+}
+function drawShip(s, t, up = 0) {
+  ctx.save(); ctx.translate(s.x, SHIP_Y + up + Math.sin(t / 25) * 4);
+  if (s.flash) ctx.translate(Math.random() * 6 - 3, 0);
+  if (s.boss) { drawBoss(s, t); ctx.restore(); return; }
+  ctx.beginPath(); ctx.moveTo(-50, -30); ctx.lineTo(-45, 15); ctx.moveTo(50, -30); ctx.lineTo(45, 15); ctx.stroke();
+  oval(0, -55, 100, 38, s.flash ? '#fff' : s.color);
+  ctx.fillStyle = '#ffe9a8'; ctx.fillRect(-62, -70, 28, 24); ctx.strokeRect(-62, -70, 28, 24);
+  ctx.fillStyle = '#f28fb5'; ctx.fillRect(30, -58, 26, 26); ctx.strokeRect(30, -58, 26, 26);
+  // Captain Zazu: a ring-tailed lemur in a teal coat
+  ctx.lineWidth = 15; ctx.beginPath(); ctx.arc(40, 0, 22, 1.6, 4.4, true); ctx.stroke();
+  ctx.lineWidth = 9; ctx.strokeStyle = '#fff'; ctx.setLineDash([8, 8]); ctx.stroke(); ctx.setLineDash([]);
+  ctx.lineWidth = 4; ctx.strokeStyle = INK;
+  oval(0, 14, 19, 18, '#1fa3a3'); oval(-18, -19, 8, 9, '#fff'); oval(18, -19, 8, 9, '#fff');
+  oval(0, -9, 21, 18, '#d9dde0'); oval(-8, -10, 8, 9, INK); oval(8, -10, 8, 9, INK); dot(-8, -10, 4, '#ffb52e'); dot(8, -10, 4, '#ffb52e');
+  oval(0, 1, 7, 5, '#fff'); dot(0, -1, 3);
+  ctx.beginPath(); ctx.moveTo(-14, -22); ctx.lineTo(14, -22); ctx.lineTo(8, -34); ctx.lineTo(-8, -34); ctx.closePath(); ctx.fillStyle = '#e8483f'; ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-75, 14); ctx.lineTo(75, 14); ctx.lineTo(52, 46); ctx.lineTo(-52, 46); ctx.closePath(); ctx.fillStyle = '#8a5a34'; ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+function drawBoss(s, t) {
+  const c = s.flash ? '#fff' : s.color, line = (...p) => { ctx.beginPath(); p.forEach(([x, y]) => ctx.lineTo(x, y)); ctx.closePath(); ctx.fill(); ctx.stroke(); };
+  if (s.boss === 'goose') {
+    ctx.fillStyle = c; line([-80, -10], [-122, -32], [-112, 8]);
+    oval(-10, 0, 84, 40, c); oval(70, -34, 17, 42, c, 0.25); oval(82, -70, 26, 21, c);
+    ctx.fillStyle = '#f59a2e'; line([102, -80], [136, -66], [102, -58]); dot(88, -75, 5);
+    ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(74, -88); ctx.lineTo(96, -81); ctx.stroke(); ctx.lineWidth = 4;
+    oval(-22, -8 + Math.sin(t / 7) * 12, 48, 20, '#dcd5c0', Math.sin(t / 7) * 0.4);
+  } else if (s.boss === 'octopus') {
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 8; i++) for (const [w, col] of [[20, INK], [13, c]]) {
+      const x = -70 + i * 20; ctx.lineWidth = w; ctx.strokeStyle = col;
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.quadraticCurveTo(x + Math.sin(t / 10 + i) * 18, 25, x + Math.sin(t / 10 + i) * 10, 46); ctx.stroke();
+    }
+    ctx.lineWidth = 4; ctx.strokeStyle = INK; ctx.lineCap = 'butt';
+    oval(0, -38, 82, 56, c); oval(-26, -34, 19, 19, '#fff'); oval(26, -34, 19, 19, '#fff'); dot(-22, -31, 7); dot(22, -31, 7);
+    ctx.beginPath(); ctx.arc(0, -4, 13, Math.PI, 0); ctx.stroke();
+    ctx.fillStyle = '#3b3f73'; line([-62, -84], [0, -108], [62, -84], [0, -66]); ctx.beginPath(); ctx.moveTo(50, -84); ctx.lineTo(60, -56); ctx.stroke(); dot(60, -54, 6, '#ffe45c');
+  } else {
+    oval(-26, -86, 13, 28, '#55a84a', -0.6); oval(26, -86, 13, 28, '#55a84a', 0.6); oval(0, -90, 12, 28, '#55a84a');
+    oval(0, -20, 92, 58, '#dfe6ea');
+    ctx.beginPath(); ctx.ellipse(0, -20, 92, 58, 0, Math.PI, 0); ctx.closePath(); ctx.fillStyle = c; ctx.fill(); ctx.stroke();
+    const angry = s.hp < s.max / 2;
+    ctx.fillStyle = angry ? '#ff3b3b' : '#ffe45c'; line([-56, -48], [-16, -34], [-20, -20], [-52, -24]); line([56, -48], [16, -34], [20, -20], [52, -24]);
+    ctx.fillStyle = INK; ctx.fillRect(-42, 0, 84, 20); ctx.fillStyle = '#fff'; for (let i = 0; i < 6; i++) ctx.fillRect(-39 + i * 13.5, 3, 10, 14);
+    for (const x of [-78, 78]) dot(x, -8, 5); oval(0, 40, 14, 10, '#ff5f7e');
+  }
+}
+function drawJelly(j) {
+  if (j.trick === 'egg') oval(j.x, j.y - 10, 27, 35, '#fff6d8');
+  else oval(j.x, j.y, 15, 13 + Math.sin(G.t / 3) * 3, j.trick === 'ink' ? '#4a3f8c' : '#a6e34b');
+}
+function drawGift(g) {
+  if (g.life < 120 && g.life % 20 < 8) return;   // blinks before it disappears
+  if (g.y < GROUND - 20) {
+    ctx.beginPath(); ctx.moveTo(g.x - 32, g.y - 48); ctx.lineTo(g.x, g.y - 14); ctx.lineTo(g.x + 32, g.y - 48); ctx.stroke();
+    ctx.beginPath(); ctx.arc(g.x, g.y - 46, 34, Math.PI, 0); ctx.closePath(); ctx.fillStyle = '#fff'; ctx.fill(); ctx.stroke();
+  }
+  ctx.beginPath(); ctx.roundRect(g.x - 20, g.y - 18, 40, 36, 7); ctx.fillStyle = { rapid: '#ff7a3d', bubble: '#7fdcff', seed: '#ffe45c' }[g.kind]; ctx.fill(); ctx.stroke();
+  if (g.kind === 'rapid') for (const x of [-8, 0, 8]) oval(g.x + x, g.y, 4, 8, '#7a4f2c');
+  if (g.kind === 'bubble') oval(g.x, g.y, 10, 10, '#fff');
+  if (g.kind === 'seed') { oval(g.x - 6, g.y - 3, 4, 8, '#55a84a', -0.6); oval(g.x + 6, g.y - 3, 4, 8, '#55a84a', 0.6); }
+}
+function drawWave(w) { ctx.beginPath(); ctx.moveTo(w.x - 24, GROUND); ctx.lineTo(w.x, GROUND - 32); ctx.lineTo(w.x + 24, GROUND); ctx.closePath(); ctx.fillStyle = '#ffe45c'; ctx.fill(); ctx.stroke(); }
+function drawBeam(b) {
+  if (b.t <= 0) return;
+    if (b.t < 65) { ctx.setLineDash([12, 12]); ctx.strokeStyle = '#ff3b3b'; ctx.strokeRect(b.x - 38, 150, 76, GROUND - 150); ctx.setLineDash([]); ctx.strokeStyle = INK; }
+    else { ctx.fillStyle = '#ff5f7e'; ctx.fillRect(b.x - 38, 150, 76, GROUND - 150); ctx.fillStyle = '#fff'; ctx.fillRect(b.x - 11, 150, 22, GROUND - 150); }
+}
+function drawHook() {
+  if (G.hook) {
+    const k = G.hook; ctx.beginPath(); ctx.moveTo(G.ship.x, SHIP_Y + 45); ctx.lineTo(k.x, k.y - 14); ctx.stroke();
+    ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(k.x, k.y - 16); ctx.lineTo(k.x, k.y); ctx.arc(k.x - 11, k.y, 11, 0, Math.PI); ctx.stroke(); ctx.lineWidth = 4;
+  }
+}
+function drawSay(at, y) {
+  if (G.say) {
+    ctx.font = 'bold 19px Arial'; const w = ctx.measureText(G.say.text).width + 28, x = clamp(at, w / 2 + 8, W - w / 2 - 8);
+    ctx.beginPath(); ctx.roundRect(x - w / 2, y, w, 36, 12); ctx.fillStyle = '#fff'; ctx.fill(); ctx.stroke();
+    ctx.fillStyle = INK; ctx.textAlign = 'center'; ctx.fillText(G.say.text, x, y + 24);
+  }
+}
+function drawScores() {
+  if (G.ship.boss && G.t < 110) words('BOSS FIGHT!', 480, 300, 64, 'center');
+  if (G.pop) words(G.pop.text, 480, 345, 30, 'center');
+  // Scores
+  words('Turnips ' + G.turnips.filter(t => t.state !== 'gone').length, 16, 528, 22);
+  words(G.ship.name, 944, 528, 18, 'right');
+  ctx.fillStyle = INK; ctx.fillRect(380, 512, 200, 18); ctx.fillStyle = '#ff5f7e'; ctx.fillRect(383, 515, 194 * Math.max(0, G.ship.hp) / G.ship.max, 12);
+  if (paused) words('PAUSED: press P or tap', 480, 290, 40, 'center');
+}
+
+// ===== FIRST PERSON VIEW =====
+// size says how close something is: FAR is the turnip row and the airship, NEAR is right in front of you
+const FAR = 0.72, NEAR = 1.7, HORIZON = 330;
+const eye = () => 97 - G.hare.y * 0.5;                       // you see from higher up when you jump
+const seeX = (x, size) => 480 + (x - G.hare.x) * size;
+const seeY = (y, size) => HORIZON + (y - GROUND + eye()) * size;
+function view(size, paint) {
+  ctx.save(); ctx.translate(seeX(0, size), seeY(0, size)); ctx.scale(size, size); paint(); ctx.restore();
+}
+function strip(x1, x2, near, far, color) {                    // a piece of ground going into the distance
+  ctx.beginPath(); ctx.moveTo(seeX(x1, far), seeY(GROUND, far)); ctx.lineTo(seeX(x2, far), seeY(GROUND, far));
+  ctx.lineTo(seeX(x2, near), seeY(GROUND, near)); ctx.lineTo(seeX(x1, near), seeY(GROUND, near)); ctx.closePath(); ctx.fillStyle = color; ctx.fill();
+}
+function edgeArrow(x, text, y, color) {                       // points at things you cannot see
+  const sx = seeX(x, FAR); if (sx > 30 && sx < W - 30) return;
+  const d = sx < 0 || sx <= 30 ? 1 : -1, ex = d > 0 ? 12 : W - 12;
+  ctx.beginPath(); ctx.moveTo(ex, y); ctx.lineTo(ex + d * 30, y - 22); ctx.lineTo(ex + d * 30, y + 22); ctx.closePath(); ctx.fillStyle = color; ctx.fill(); ctx.stroke();
+  words(text, ex + d * 38, y + 8, 22, d > 0 ? 'left' : 'right');
+}
+function drawPaws(h) {
+  const run = !h.dizzy && (held.has('left') || held.has('right')) && h.y === 0 ? Math.sin(G.t / 4) * 9 : 0;
+  const full = h.full || HEROES[hero].wait, kick = h.wait > full - 12 ? (h.wait - full + 12) / 12 : 0;
+  const sleeve = { thistle: '#2f8f83', bramble: '#d9573f', puddle: '#f2a93b', dozer: '#e8c23a' }[hero];
+  const paw = hero === 'dozer' ? '#f3b6a6' : h.color;
+  for (const side of [-1, 1]) {
+    const throwing = side > 0 || hero === 'bramble', up = throwing ? kick * 95 : 0;
+    ctx.save(); ctx.translate(480 + side * (265 - (throwing ? kick * 110 : 0)), 520 + side * run - up); ctx.rotate(-side * 0.35);
+    ctx.beginPath(); ctx.roundRect(-36, 10, 72, 190, 20); ctx.fillStyle = sleeve; ctx.fill(); ctx.stroke();
+    for (const f of [-25, 0, 25]) oval(f, -28, hero === 'puddle' ? 14 : 12, 20, paw, f / 90);
+    oval(0, 0, 42, 33, paw);
+    if (throwing && !kick) oval(0, -42, 14 + h.mud, 13 + h.mud, '#7a4f2c');
+    ctx.restore();
+  }
+}
+function drawFirstPerson() {
+  const h = G.hare, s = G.ship, colors = SHIPS[level].sky, sky = ctx.createLinearGradient(0, 0, 0, 540);
+  sky.addColorStop(0, colors[0]); sky.addColorStop(1, colors[1]);
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, 540); ctx.lineWidth = 4; ctx.strokeStyle = INK; ctx.lineJoin = 'round';
+  ctx.save();
+  if (h.dizzy && !calm) { ctx.translate(480, 270); ctx.rotate(Math.sin(G.t / 9) * 0.04); ctx.scale(1.08, 1.08); ctx.translate(-480, -270); }
+  for (const [x, y] of [[-100, 150], [250, 250], [560, 120], [830, 230], [1100, 160]]) {
+    const cx = seeX(x, 0.2) * 1 + (x - 480) * 0.8, cy = y - h.y * 0.1;
+    dot(cx, cy, 30, '#ffffff99'); dot(cx + 34, cy + 7, 22, '#ffffff99'); dot(cx - 34, cy + 7, 22, '#ffffff99');
+  }
+  // The island: striped grass and a row of soil for the turnips
+  strip(5, 955, 3, 0.52, '#7cc04f');
+  for (let x = 5; x < 955; x += 190) strip(x, x + 95, 3, 0.52, '#8fd05f');
+  strip(40, 920, 0.84, 0.64, '#8b5a3a');
+  view(FAR, () => { drawHook(); G.turnips.forEach(drawTurnip); drawShip(s, G.t); });
+  // Aim: yellow means your mud will hit something
+  const lined = Math.abs(s.x - h.x) < 160 || (G.hook && Math.abs(G.hook.x - h.x) < 60), ay = seeY(SHIP_Y + 30, FAR);
+  ctx.strokeStyle = lined ? '#ffe45c' : '#fff'; ctx.beginPath(); ctx.arc(480, ay, 17, 0, 7);
+  for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(480 + x * 11, ay + y * 11); ctx.lineTo(480 + x * 25, ay + y * 25); }
+  ctx.stroke(); ctx.strokeStyle = INK;
+  for (const m of G.mud) {   // mud shrinks as it flies away from you
+    const p = clamp((GROUND + h.y - 75 - m.y) / 130, 0, 1);
+    view(NEAR + (FAR - NEAR) * p, () => oval(m.x, m.y + (1 - p) * 60, m.r, m.r + 1, '#7a4f2c'));
+  }
+  view(FAR, () => { for (const b of G.bits) dot(b.x, b.y, 6, b.color); });
+  for (const g of G.gifts) {
+    const p = clamp((g.y - 60) / (GROUND - 80), 0, 1);
+    view(FAR + (NEAR - FAR) * p * p, () => drawGift(g));
+    edgeArrow(g.x, 'GIFT', 380, '#7fdcff');
+  }
+  for (const j of G.jelly) {   // jelly grows as it falls toward you, and its shadow shows where it lands
+    const p = clamp((j.y - SHIP_Y) / (GROUND - SHIP_Y), 0, 1);
+    ctx.beginPath(); ctx.ellipse(seeX(j.x, NEAR), seeY(GROUND, NEAR), 20 + p * 40, 5 + p * 8, 0, 0, 7); ctx.fillStyle = '#24303a66'; ctx.fill();
+    view(FAR + (NEAR - FAR) * p * p, () => drawJelly(j));
+  }
+  view(NEAR, () => { G.waves.forEach(drawWave); G.beams.forEach(drawBeam); });
+  ctx.restore();
+  drawPaws(h);
+  if (G.bubble) {
+    ctx.beginPath(); ctx.ellipse(480, 270, 474, 264, 0, 0, 7); ctx.lineWidth = 10; ctx.strokeStyle = '#bff0ffcc'; ctx.stroke();
+    ctx.lineWidth = 4; ctx.strokeStyle = INK;
+  }
+  if (h.dizzy) {   // goo on your face
+    ctx.globalAlpha = Math.min(0.85, h.dizzy / 20);
+    for (const [x, y, size] of [[150, 110, 75], [330, 60, 40], [790, 130, 85], [640, 50, 35], [90, 350, 50], [880, 330, 55], [560, 420, 30]]) {
+      const drip = (DIZZY - h.dizzy) * 0.8; dot(x, y, size, h.goo); ctx.beginPath(); ctx.roundRect(x - size / 4, y, size / 2, size + 20 + drip, size / 4); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+  if (G.hook) edgeArrow(G.hook.x, 'HOOK!', 290, '#ff5f7e'); else edgeArrow(s.x, '', 150, '#ffe45c');
+  drawSay(seeX(s.x, FAR), seeY(SHIP_Y + 60, FAR)); drawScores();
+}
+function draw() {
+  if (G && !two && firstPerson) { drawFirstPerson(); return; }
+  const sky = ctx.createLinearGradient(0, 0, 0, 540); const colors = SHIPS[level].sky;
+  sky.addColorStop(0, colors[0]); sky.addColorStop(1, colors[1]);
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, 540); ctx.lineWidth = 4; ctx.strokeStyle = INK; ctx.lineJoin = 'round';
+  for (const [x, y] of [[150, 230], [520, 280], [800, 215]]) { dot(x, y, 26, '#ffffff99'); dot(x + 30, y + 6, 20, '#ffffff99'); dot(x - 30, y + 6, 20, '#ffffff99'); }
+  ctx.beginPath(); ctx.moveTo(15, GROUND); ctx.lineTo(945, GROUND); ctx.lineTo(830, 500); ctx.lineTo(640, 505); ctx.lineTo(480, 535); ctx.lineTo(300, 500); ctx.lineTo(120, 505); ctx.closePath();
+  ctx.fillStyle = '#8b5a3a'; ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.roundRect(8, GROUND - 6, 944, 22, 11); ctx.fillStyle = '#7cc04f'; ctx.fill(); ctx.stroke();
+  if (!G) return;
+  drawHook();
+  G.turnips.forEach(drawTurnip); drawShip(G.ship, G.t); drawHero(G.hare, hero, G.t);
+  for (const m of G.mud) oval(m.x, m.y, m.r, m.r + 1, '#7a4f2c');
+  G.gifts.forEach(drawGift); if (G.bubble) { ctx.beginPath(); ctx.arc(G.hare.x, GROUND + G.hare.y - 55, 68, 0, 7); ctx.fillStyle = '#bff0ff55'; ctx.fill(); ctx.stroke(); }
+  G.jelly.forEach(drawJelly); G.waves.forEach(drawWave); G.beams.forEach(drawBeam);
+  for (const p of G.bits) dot(p.x, p.y, 5, p.color);
+  drawSay(G.ship.x, 168); drawScores();
+}
+
+showBest();
+
+// ===== KEEP THE GAME RUNNING =====
+let last = 0, extra = 0;
+function loop(now) {
+  extra = Math.min(extra + now - last, 100); last = now;
+  while (extra >= 1000 / 60) { extra -= 1000 / 60; if (playing && !paused) tick(); }
+  draw(); requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

@@ -1,0 +1,2361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Monkey Moos</title>
+<style>
+  /* ===== LOOKS: colors, sizes, and where things go ===== */
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #1f5f3a;
+    height: 100vh; overflow: hidden;
+    font-family: 'Arial Black', Arial, sans-serif;
+    user-select: none;
+  }
+
+  /* The window where you pick a world */
+  #pick {
+    height: 100%; padding: 20px; gap: 4vh; overflow: auto;
+    display: flex; flex-direction: column; align-items: center; justify-content: safe center;
+  }
+  #pick h1 { color: #ffd93d; font-size: clamp(28px, 6vw, 60px); text-shadow: 4px 4px 0 #b5651d; text-align: center; }
+  #worlds { display: flex; flex-wrap: wrap; justify-content: center; gap: 22px; }
+  .world-card { width: 250px; display: flex; flex-direction: column; gap: 10px; }
+  #pick button { font-family: inherit; cursor: pointer; transition: transform 0.15s; }
+  #pick button:hover, #pick button:focus-visible { transform: scale(1.05); }
+  .world-btn {
+    border: 6px solid #fff; border-radius: 24px; padding: 14px 8px;
+    color: #fff; font-size: 24px; text-shadow: 2px 2px 0 #222, 0 0 6px #222;
+  }
+  .world-btn:hover, .world-btn:focus-visible, .world-btn.saved { border-color: #ffd93d; outline: none; }
+  .world-btn span { display: block; font-size: 90px; line-height: 1.3; text-shadow: none; }
+  .world-btn small { display: block; font-size: 14px; margin-top: 4px; }
+  .boss-btn {
+    background: #e8413a; color: #fff; border: none; border-radius: 16px;
+    padding: 10px; font-size: 16px;
+  }
+  .boss-btn:hover, .boss-btn:focus-visible { background: #ff6a5f; }
+
+  /* The game screen */
+  #game { position: relative; height: 100%; overflow: hidden; }
+  #world { display: block; width: 100%; height: 100%; }
+
+  /* Your monkey hands */
+  .hand {
+    position: absolute; bottom: -8vh; height: 42vh;
+    transition: transform 0.2s;
+  }
+  #left-hand  { left: 12%; }
+  #right-hand { right: 12%; }
+  .walking .hand { animation: walk 0.3s infinite alternate ease-in-out; }
+  .walking #right-hand { animation-delay: -0.3s; }
+  @keyframes walk {
+    from { translate: 0 0; }
+    to   { translate: 0 4vh; }
+  }
+
+  /* On a vine, the canvas draws your hands holding on instead */
+  .holding .hand { display: none; }
+
+  /* What changes while you are mooing: hands go up beside your mouth */
+  .mooing #left-hand  { transform: translate(9vw, -7vh) rotate(14deg); }
+  .mooing #right-hand { transform: translate(-9vw, -7vh) rotate(-14deg); }
+  .mooing #world { animation: shake 0.1s infinite alternate; }
+  @keyframes shake {
+    from { transform: scale(1.02) translateX(-3px); }
+    to   { transform: scale(1.02) translateX(3px); }
+  }
+
+  #moo-bubble {
+    position: absolute; top: 12%; left: 50%; transform: translateX(-50%);
+    background: #fff; color: #222; border-radius: 40px;
+    padding: 8px 34px; font-size: 48px; white-space: nowrap;
+  }
+
+  /* Keep the bubble out of the way in the boss fight */
+  [data-level="boss"] #moo-bubble { top: auto; bottom: 3%; font-size: 32px; }
+
+  /* The computer with the puzzles */
+  #computer {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: min(760px, 95%); max-height: 96%; overflow: auto;
+    background: #06121f; color: #7dffb0;
+    border: 14px solid #aab4c4; border-radius: 22px;
+    padding: 18px 24px; text-align: center;
+  }
+  #puzzle-top { font-size: 16px; color: #2ef2ff; }
+  #puzzle-ask { font-size: 24px; margin: 12px 0; }
+  #puzzle-show { font-size: 36px; line-height: 1.25; white-space: pre-line; }
+  #puzzle-choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 16px 0 10px; }
+  #puzzle-choices button {
+    background: #12304a; color: #fff; border: 3px solid #2ef2ff; border-radius: 12px;
+    padding: 8px 16px; font-family: inherit; font-size: 28px; cursor: pointer;
+  }
+  #puzzle-choices button:hover, #puzzle-choices button:focus-visible { background: #1f5a85; }
+  #puzzle-choices small { color: #2ef2ff; font-size: 14px; margin-right: 6px; }
+  #puzzle-says { font-size: 18px; min-height: 27px; color: #ffd93d; }
+  [data-level="computer"] .hand,
+  [data-level="computer"] #help,
+  [data-level="computer"] #cheese-count { display: none; }
+
+  /* The cutscene is a movie, so hide the game stuff */
+  [data-level="cutscene"] .hand,
+  [data-level="cutscene"] #help,
+  [data-level="cutscene"] #cheese-count { display: none; }
+
+  #message {
+    position: absolute; top: 34%; left: 50%; transform: translateX(-50%);
+    color: #ffd93d; text-shadow: 3px 3px 0 #5a3310;
+    font-size: 38px; text-align: center; white-space: pre-line;
+    background: rgba(0,0,0,0.65); border-radius: 20px;
+    padding: 10px 30px; width: max-content; max-width: 94%;
+  }
+
+  #cheese-count {
+    position: absolute; top: 12px; right: 12px;
+    background: #ffd93d; color: #5a3310; border-radius: 10px;
+    padding: 8px 16px; font-size: 20px;
+  }
+
+  #status-box {
+    position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+    background: rgba(0,0,0,0.65); color: #fff; border-radius: 10px;
+    padding: 6px 18px; font-size: 16px; line-height: 1.5;
+    text-align: center; white-space: pre-line;
+  }
+  /* Tells you what space will do */
+  #hint {
+    position: absolute; bottom: 4%; left: 50%; transform: translateX(-50%);
+    background: #ffd93d; color: #5a3310; border-radius: 14px;
+    padding: 8px 22px; font-size: 22px; white-space: nowrap;
+  }
+  /* The screen goes red when a coconut hits you */
+  .ouch::after {
+    content: ''; position: absolute; inset: 0; background: rgba(255,0,0,0.35);
+  }
+
+  #help {
+    position: absolute; top: 12px; left: 12px;
+    background: rgba(0,0,0,0.5); color: #fff; border-radius: 10px;
+    padding: 8px 14px; font-size: 13px; line-height: 1.6;
+  }
+
+  /* Anything marked "hidden" does not show */
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+
+  <!-- ===== THINGS ON THE SCREEN ===== -->
+
+  <!-- Pick a world (shows when you press H) -->
+  <div id="pick" hidden>
+    <h1>Pick a world!</h1>
+    <div id="worlds"></div>
+  </div>
+
+  <!-- Game screen (starts right away, in Tree World) -->
+  <div id="game">
+    <canvas id="world"></canvas>
+
+    <svg id="left-hand" class="hand" viewBox="0 0 160 300" aria-hidden="true">
+      <path d="M45 300 L55 120 L110 120 L120 300 Z" fill="#7a4a26"/>
+      <g stroke="#f0c896" stroke-width="22" stroke-linecap="round">
+        <path d="M58 85 L48 38"/><path d="M80 80 L78 24"/><path d="M102 85 L108 36"/><path d="M112 115 L142 84"/>
+      </g>
+      <ellipse cx="82" cy="108" rx="40" ry="38" fill="#f0c896"/>
+    </svg>
+    <svg id="right-hand" class="hand" viewBox="0 0 160 300" aria-hidden="true">
+      <g transform="translate(160 0) scale(-1 1)">
+        <path d="M45 300 L55 120 L110 120 L120 300 Z" fill="#7a4a26"/>
+        <g stroke="#f0c896" stroke-width="22" stroke-linecap="round">
+          <path d="M58 85 L48 38"/><path d="M80 80 L78 24"/><path d="M102 85 L108 36"/><path d="M112 115 L142 84"/>
+        </g>
+        <ellipse cx="82" cy="108" rx="40" ry="38" fill="#f0c896"/>
+      </g>
+    </svg>
+
+    <div id="moo-bubble" hidden>MOOOOO!</div>
+    <div id="message" hidden></div>
+    <div id="cheese-count" hidden></div>
+    <div id="status-box" hidden></div>
+    <div id="hint" hidden></div>
+    <div id="computer" hidden>
+      <div id="puzzle-top"></div>
+      <div id="puzzle-ask"></div>
+      <div id="puzzle-show"></div>
+      <div id="puzzle-choices"></div>
+      <div id="puzzle-says"></div>
+    </div>
+    <div id="help">
+      <div id="field-help">
+        <span id="goal"></span><br>
+        Walk: W A S D or up/down arrows<br>
+        Moo: click, M or space
+      </div>
+      <div id="cows-help">
+        Find the golden cow and moo at her!<br>
+        Walk: W A S D or up/down arrows<br>
+        Moo: click, M or space
+      </div>
+      <div id="boss-help">
+        Look at the gorilla and super moo!<br>
+        Keep moving to dodge what he throws!<br>
+        Walk: W A S D or up/down arrows<br>
+        Super moo: click, M or space
+      </div>
+      <div id="rebuild-help">
+        Rebuild the monkey village!<br>
+        Walk: W A S D or up/down arrows<br>
+        Plant, chop and build: space<br>
+        Moo to grow things faster: click or M
+      </div>
+      <div id="vines-help">
+        Jump and let go: space<br>
+        Let go as you swing forward and up!<br>
+        Moo: click or M
+      </div>
+      Look: mouse or left/right arrows<br>
+      Pick a world: H<br>
+      Get your mouse back: Esc
+    </div>
+  </div>
+
+<script>
+  // ===== HOW THE GAME WORKS =====
+
+  // --- Numbers you can change ---
+  const WALK_SPEED  = 5;      // how fast you walk
+  const TURN_SPEED  = 2;      // how fast the arrow keys turn you
+  const MOUSE_SPEED = 0.003;  // how fast the mouse turns you
+  const EYE_HEIGHT  = 1.5;    // how tall the monkey is
+  const TREE_COUNT  = 45;
+  const GRASS_COUNT = 500;
+  const MOO_SECONDS = 1.4;    // how long a moo lasts
+
+  // Flag numbers
+  const FLAG_DISTANCE = 24;   // how far away the flag hides (try 10 to 32)
+  const FLAG_SIZE     = 1.9;  // taller than 2 and the leaves start to hide it
+  const HIDING_TREES  = 5;    // how many trees stand around the flag
+  const HINT_AFTER    = 30;   // seconds until you get a hint
+
+  // Cow field numbers
+  const COW_COUNT    = 25;
+  const MOO_DISTANCE = 5;     // how close you must be to the golden cow
+
+  // Boss numbers
+  const CHEESE_FOR_BOSS = 10;   // set this to 1 to get to the boss fast!
+  const SUPER_MOOS      = 10;   // how many super moos you get
+  const BOSS_HEALTH     = 7;    // how many super moos it takes to beat him
+  const HEARTS          = 3;    // how many coconuts you can be hit by
+  const THROW_EVERY     = 2.2;  // seconds between coconuts
+  const RUN_AWAY_SPEED  = 9;    // how fast he runs when you beat him
+
+  // Rematch numbers (the second fight, with your monkey army)
+  const REMATCH_HEALTH = 14;    // the gorilla comes back stronger
+  const MOO_DAMAGE     = 1;
+  const BANANA_DAMAGE  = 0.25;  // it takes 4 bananas to do as much as 1 super moo
+  const BANANA_EVERY   = 5;     // seconds between bananas, for each monkey
+  const CHARGE_EVERY   = 7;     // seconds between charges
+  const CHARGE_SPEED   = 14;    // how fast he runs at you
+
+  // Cyber Gorilla numbers
+  const GLITCH = 1;             // how glitchy he is (0 is not at all, 2 is wild!)
+  const TILT   = 22;            // how far he tilts over (try 0 to 45)
+
+  // Rebuilding numbers
+  const GROW_TIME      = 12;    // seconds for a tree to grow by itself
+  const MOO_GROWTH     = 0.25;  // how much one moo grows a tree (1 is all the way)
+  const CHOPS_PER_TREE = 3;
+  const WOOD_PER_TREE  = 2;
+  const WOOD_PER_HOUSE = 3;
+
+  // Vine level numbers
+  const VINE_COUNT  = 8;
+  const VINE_GAP    = 7;      // how far apart the vines are
+  const VINE_LENGTH = 7;
+  const SWING_ANGLE = 55;     // how high you swing (try 40 to 70)
+  const GRAVITY     = 16;     // how hard you get pulled down
+
+  const game = document.getElementById('game');
+  const pick = document.getElementById('pick');
+  const hint = document.getElementById('hint');
+  const statusBox = document.getElementById('status-box');
+  const message = document.getElementById('message');
+  const mooBubble = document.getElementById('moo-bubble');
+  const world = document.getElementById('world');
+  const pen = world.getContext('2d');   // draws the world
+
+  // --- You, the monkey ---
+  // y is how high your eyes are
+  const player = { x: 0, y: EYE_HEIGHT, z: 0, angle: 0 };
+
+  // --- The worlds ---
+  // You play the whole adventure in one world, then again in the next.
+  // To make a new world, copy one of these and change the colors and words!
+  const WORLDS = {
+    tree: {
+      name: 'Tree World', icon: '🌳', next: 'cave', goal: 'Find the red flag!', house: 'tree house', plant: 'tree',
+      wood: '🪵 Wood', boss: 'BOSS GORILLA',
+      home: '#1f5f3a',                                   // behind the world picker
+      sky: ['#4aa8e0', '#cdeefb'], bossSky: ['#4b2a63', '#ff9a56'],     // top, bottom
+      ground: ['#9ad27a', '#4c9a3f'], water: ['#7cc4b8', '#1f6f78'],    // far, near
+      movieSky: '#8fd3f4', movieGround: '#6fbf58',
+      grass: '#3f8a35', lilypad: '#4fa552', leaves: '#379144',
+      trunk: '#6b4423', words: '#222',
+      fur: '#33333b', skin: '#77717a', throws: '#6b4020'
+    },
+    cave: {
+      name: 'Cave World', icon: '🍄', next: 'city', goal: 'Find the red flag!', house: 'mushroom house', plant: 'mushroom',
+      wood: '🍄 Mushroom wood', boss: 'STONE GORILLA',
+      home: '#2c2447',
+      sky: ['#120e1e', '#43356b'], bossSky: ['#1d0910', '#b5482c'],
+      ground: ['#75698c', '#3a3249'], water: ['#3fb3c4', '#113a5c'],
+      movieSky: '#372c59', movieGround: '#6a5f80',
+      grass: '#62dcec', lilypad: '#8ff0d0', leaves: '#b557d6',   // the "grass" is crystals
+      trunk: '#e3d5bd', words: '#fff',
+      fur: '#8d95a6', skin: '#5c6273', throws: '#9a9aa6'
+    },
+    // The city is different: find the computer, solve the puzzles, then fight.
+    // It has no cows, vines, movie or rebuilding, so it needs fewer colors.
+    city: {
+      name: 'City World', icon: '🏢', next: 'tree', goal: 'Find the computer!',
+      puzzles: true, boss: 'CYBER GORILLA',
+      home: '#141b3d',
+      sky: ['#070b1f', '#34458f'], bossSky: ['#0a0420', '#d4238a'],
+      ground: ['#565f78', '#242a3d'],
+      grass: '#7f8db3', words: '#fff',                     // the "grass" is puddles
+      fur: '#40587a', skin: '#9fb4cf', throws: '#2ef2ff'
+    }
+  };
+  let here = WORLDS.tree;   // you always start in Tree World
+  document.body.style.background = here.home;
+
+  // Swaps in the right words for the world you are in
+  function fillIn(words) {
+    const swaps = {
+      '[world]': here.name, '[WORLD]': here.name.toUpperCase(),
+      '[next world]': WORLDS[here.next].name.toUpperCase(),
+      '[house]': here.house, '[plant]': here.plant, '[wood]': here.wood, '[BOSS]': here.boss,
+      '[goal]': here.goal
+    };
+    for (const blank in swaps) words = words.replaceAll(blank, swaps[blank]);
+    return words;
+  }
+
+  // Remembers that you finished this world, even if you stop playing now
+  function saveNextWorld() {
+    localStorage.setItem('monkey-moos-world', here.next);
+  }
+
+  function isWorldFinished() {
+    if (here.puzzles) return level === 'boss' && fight.doing === 'won';
+    return level === 'rebuild' && rebuild.houses === SITE_SPOTS.length;
+  }
+
+  // Moves you to a world, and remembers it for next time
+  function goToWorld(id) {
+    localStorage.setItem('monkey-moos-world', id);
+    here = WORLDS[id];
+    document.body.style.background = here.home;
+  }
+
+  function goToNextWorld() { goToWorld(here.next); }
+
+  function startNextWorld() {
+    goToNextWorld();
+    startLevel(LEVELS[0]);
+    showMessage('WELCOME TO [WORLD]!\n[goal]', 4);
+  }
+
+  // The levels, in order. After each one you visit the cow field.
+  const LEVELS = ['field', 'vines'];
+  let level = 'field';       // where you are now: a level, 'cows', 'boss', 'cutscene', 'army', 'rebuild' or 'computer'
+  let nextLevel = 'vines';   // where you go after the cow field
+  // How much cow cheese you have (saved for next time you play)
+  let cheese = Number(localStorage.getItem('monkey-moos-cheese')) || 0;
+  let gotCheese = false;     // did you get the cheese on this visit?
+  const keys = {};           // which keys are held down right now
+  let isMooing = false;
+  let audio;                 // the sound maker
+  let lastTime = 0;
+
+  // --- The field ---
+  // It repeats forever: walk far enough and you come back around.
+  const WORLD_SIZE = 70;
+  const field = [];
+  const swamp = [];
+  const cowField = [];
+  const arena = [];          // where you fight the boss
+  const village = [];        // Tree World, when you rebuild it
+
+  function addThings(things, type, count, size) {
+    for (let i = 0; i < count; i++) {
+      const thing = {
+        type,
+        x: (Math.random() - 0.5) * WORLD_SIZE,
+        z: (Math.random() - 0.5) * WORLD_SIZE,
+        size: size * (0.7 + Math.random() * 0.6)
+      };
+      // Don't put a tree or cow on top of the player
+      if ((type === 'tree' || type === 'cow') && Math.hypot(thing.x, thing.z) < 4) { i--; continue; }
+      // In the city, keep a clear path to the computer, so you can see it
+      if (things === field && here.puzzles && type === 'tree' && Math.abs(thing.x) < 3.5 && thing.z > 0) { i--; continue; }
+      // Keep the swamp trees out of the way of the vines
+      if (things === swamp && type === 'tree' && Math.abs(thing.x) < 7) { i--; continue; }
+      things.push(thing);
+    }
+  }
+  addThings(swamp, 'tree', 60, 15);
+  addThings(swamp, 'lilypad', 250, 0.6);
+
+  // --- The vines ---
+  const VINE_TOP = 14;                          // where vines are tied on
+  const HANG_HEIGHT = VINE_TOP - VINE_LENGTH;   // how high you hang
+  const vines = [];
+  for (let i = 0; i < VINE_COUNT; i++) vines.push({ type: 'vine', x: 0, z: 3.5 + i * VINE_GAP });
+
+  // The wooden platforms where you start and finish
+  const lastVineZ = vines[vines.length - 1].z;
+  const startPlatform  = { type: 'platform', x: 0, near: -3, far: 1, top: HANG_HEIGHT - EYE_HEIGHT };
+  const finishPlatform = { type: 'platform', x: 0, near: lastVineZ + 6.5, far: lastVineZ + 16,
+                           top: HANG_HEIGHT - EYE_HEIGHT - 1, flag: true };
+
+  // How your vine trip is going.
+  // doing: 'standing', 'swinging', 'flying', 'splashed' or 'won'
+  const trip = { doing: 'standing', vine: null, swing: 0, swingSpeed: 0,
+                 speedY: 0, speedZ: 0, falls: 0, wait: 0 };
+
+  // How far apart two spots are, going the short way around the world
+  function gap(from, to) {
+    const d = to - from;
+    return d - Math.round(d / WORLD_SIZE) * WORLD_SIZE;
+  }
+
+  // --- Controls ---
+  // Makes a button for every world in WORLDS
+  function showWorlds() {
+    pick.hidden = false;
+    const saved = WORLDS[localStorage.getItem('monkey-moos-world')] || WORLDS.tree;   // the world you are up to
+    const list = document.getElementById('worlds');
+    list.textContent = '';
+    for (const id in WORLDS) {
+      const place = WORLDS[id];
+      const card = document.createElement('div');
+      card.className = 'world-card';
+      const button = document.createElement('button');
+      button.className = 'world-btn';
+      button.classList.toggle('saved', place === saved);   // a gold edge on the world you are up to
+      button.style.background =
+        `linear-gradient(${place.sky[0]}, ${place.sky[1]} 55%, ${place.ground[0]} 55%, ${place.ground[1]})`;
+      button.innerHTML = `<span>${place.icon}</span>${place.name}<small>${place === saved ? '⭐ You are up to here' : place.goal}</small>`;
+      button.addEventListener('click', () => { goToWorld(id); startGame('field'); });
+      card.append(button);
+      // Only shows when you have enough cheese
+      if (cheese >= CHEESE_FOR_BOSS && !place.puzzles) {
+        const bossBtn = document.createElement('button');
+        bossBtn.className = 'boss-btn';
+        bossBtn.textContent = 'Fight the ' + place.boss + '!';
+        bossBtn.addEventListener('click', () => {
+          goToWorld(id);
+          nextLevel = LEVELS[0];
+          bossRound = 1;
+          startGame('boss');
+        });
+        card.append(bossBtn);
+      }
+      list.append(card);
+    }
+  }
+
+  document.addEventListener('keydown', e => {
+    if (game.hidden) return;
+    keys[e.code] = true;
+    if (e.code === 'KeyM') moo();
+    if (e.code === 'KeyH') leaveGame();
+    if (level === 'computer' && e.code.startsWith('Digit')) choose(Number(e.key) - 1);
+    if (e.code === 'KeyX' && level === 'cutscene') startLevel('army');
+    if (e.code === 'Space' && !e.repeat) {
+      if (level === 'vines') jumpOrLetGo();
+      else if (level === 'cutscene') { if (movie.done) startLevel('army'); }
+      else if (level === 'army' && armyReady && !isMooing) { bossRound = 2; startLevel('boss'); }
+      else if (level === 'rebuild') useSpace();
+      else if (level === 'computer') { if (puzzleNumber === PUZZLES.length) fightCyberGorilla(); }
+      else if (isWorldFinished() && !isMooing) startNextWorld();
+      else if (gotCheese && !isMooing) startLevel(cheese >= CHEESE_FOR_BOSS ? 'boss' : nextLevel);
+      else if (level === 'boss' && fight.doing === 'won' && !isMooing) startLevel(bossRound === 1 ? 'cutscene' : 'rebuild');
+      else if (level === 'boss' && fight.doing === 'lost' && !isMooing) startLevel('boss');
+      else moo();
+    }
+    if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+  });
+  document.addEventListener('keyup', e => { keys[e.code] = false; });
+  window.addEventListener('blur', () => {
+    for (const code in keys) keys[code] = false;
+  });
+
+  game.addEventListener('click', () => {
+    if (level === 'computer') return;   // you need your mouse for the puzzles
+    grabMouse();
+    moo();
+  });
+  document.addEventListener('mousemove', e => {
+    if (document.pointerLockElement === game) player.angle += e.movementX * MOUSE_SPEED;
+  });
+
+  // Hides the mouse arrow so moving the mouse looks around
+  async function grabMouse() {
+    if (document.pointerLockElement === game) return;
+    try { await game.requestPointerLock(); }
+    catch { /* No problem: the arrow keys still turn */ }
+  }
+
+  function startGame(firstLevel) {
+    pick.hidden = true;
+    game.hidden = false;
+    startLevel(firstLevel);
+    fitScreen();
+    grabMouse();
+    lastTime = performance.now();
+    requestAnimationFrame(everyFrame);
+  }
+
+  function startLevel(newLevel) {
+    level = newLevel;
+    game.dataset.level = level;
+    gotCheese = false;
+    for (const name of ['field', 'cows', 'vines', 'boss', 'rebuild']) {
+      document.getElementById(name + '-help').hidden = level !== name;
+    }
+    game.classList.remove('walking', 'holding', 'ouch');
+    statusBox.hidden = level !== 'boss' && level !== 'rebuild';
+    hint.hidden = true;
+    message.hidden = true;
+    player.x = player.z = player.angle = 0;
+    player.y = EYE_HEIGHT;
+    if (level === 'field') startField();
+    if (level === 'vines') startVines();
+    if (level === 'cows') startCows();
+    if (level === 'boss') startBoss();
+    if (level === 'cutscene') startCutscene();
+    if (level === 'army') startArmy();
+    if (level === 'rebuild') startRebuild();
+    document.getElementById('goal').textContent = here.goal;
+    clearTimeout(puzzleTimer);
+    computer.hidden = level !== 'computer';
+    if (level === 'computer') startComputer();
+  }
+
+  // Go to the cow field, and remember which level comes after it
+  function finishLevel() {
+    nextLevel = LEVELS[(LEVELS.indexOf(level) + 1) % LEVELS.length];
+    bossRound = 1;
+    startLevel(here.puzzles ? 'computer' : 'cows');
+  }
+
+  // Leave the game and pick a world
+  function leaveGame() {
+    // If you just finished this world, the next one is waiting for you
+    if (isWorldFinished()) goToNextWorld();
+    if (document.pointerLockElement) document.exitPointerLock();
+    for (const code in keys) keys[code] = false;
+    game.hidden = true;
+    showCheese();
+    showWorlds();
+  }
+
+  // Leave out seconds to keep the message up
+  let messageTimer;
+  function showMessage(words, seconds) {
+    clearTimeout(messageTimer);
+    message.textContent = fillIn(words);
+    message.hidden = false;
+    if (seconds) messageTimer = setTimeout(() => { message.hidden = true; }, seconds * 1000);
+  }
+
+  // --- This runs about 60 times every second ---
+  function everyFrame(time) {
+    if (game.hidden) return;   // stop when we go back to picking a world
+    const seconds = Math.max(0, Math.min((time - lastTime) / 1000, 0.05));
+    lastTime = time;
+    turnPlayer(seconds);
+    if (level === 'vines') moveOnVines(seconds);
+    else if (level === 'cutscene') moveCutscene(seconds);
+    else if (level !== 'computer') walkPlayer(seconds);
+    if (level === 'field') moveHunt(seconds);
+    if (level === 'boss') moveBoss(seconds);
+    if (level === 'army') moveArmy(seconds);
+    if (level === 'rebuild') moveRebuild(seconds);
+    drawWorld();
+    requestAnimationFrame(everyFrame);
+  }
+
+  function turnPlayer(seconds) {
+    if (keys.ArrowLeft)  player.angle -= TURN_SPEED * seconds;
+    if (keys.ArrowRight) player.angle += TURN_SPEED * seconds;
+  }
+
+  function walkPlayer(seconds) {
+    let forward = 0, side = 0;
+    if (keys.KeyW || keys.ArrowUp)   forward += 1;
+    if (keys.KeyS || keys.ArrowDown) forward -= 1;
+    if (keys.KeyD) side += 1;
+    if (keys.KeyA) side -= 1;
+
+    const walking = forward !== 0 || side !== 0;
+    game.classList.toggle('walking', walking);
+    if (!walking) return;
+
+    const step = WALK_SPEED * seconds / Math.hypot(forward, side);
+    const sin = Math.sin(player.angle), cos = Math.cos(player.angle);
+    const newX = player.x + (forward * sin + side * cos) * step;
+    const newZ = player.z + (forward * cos - side * sin) * step;
+
+    // Try each direction by itself, so you slide around trees and cows
+    if (!isBlocked(newX, player.z)) player.x = newX;
+    if (!isBlocked(player.x, newZ)) player.z = newZ;
+
+    // Did you reach the flag (or the computer)?
+    const flag = field.find(t => t.type === 'flag');
+    if (level === 'field' && distanceTo(flag) < 2) finishLevel();
+  }
+
+  function isBlocked(x, z) {
+    return thingsHere().some(t => {
+      const room = t.type === 'tree' || t.type === 'site' || (t.type === 'patch' && t.growth >= 1) ? 0.8 : t.type === 'cow' ? 1.3 : t.type === 'gorilla' ? 2.5 : 0;
+      const near = Math.hypot(gap(x, t.x), gap(z, t.z));
+      return near < room && near < distanceTo(t);   // you can always back away
+    });
+  }
+
+  function distanceTo(thing) {
+    return Math.hypot(gap(player.x, thing.x), gap(player.z, thing.z));
+  }
+
+  // All the things in the place you are in now
+  function thingsHere() {
+    if (level === 'vines') return swamp;
+    if (level === 'cows') return cowField;
+    if (level === 'boss' || level === 'army') return arena;
+    if (level === 'rebuild') return village;
+    return field;
+  }
+
+  // --- Finding the flag ---
+  let huntTime = 0;   // how long you have been looking
+
+  function startField() {
+    // Make a new field every time, so the flag is somewhere new
+    field.length = 0;
+    huntTime = 0;
+    addThings(field, 'tree', TREE_COUNT, 4.5);
+    addThings(field, 'grass', GRASS_COUNT, 0.3);
+    if (here.puzzles) {   // the city's computer is always straight ahead
+      field.push({ type: 'flag', x: 0, z: 28, size: 5 });
+      return;
+    }
+
+    // Hide the flag to your side or behind you, never where you start looking
+    const angle = (70 + Math.random() * 220) * Math.PI / 180;
+    const flag = { type: 'flag', size: FLAG_SIZE,
+                   x: Math.sin(angle) * FLAG_DISTANCE, z: Math.cos(angle) * FLAG_DISTANCE };
+
+    // Clear a space, then put a ring of trees around it. You can fit between them.
+    for (const thing of field.filter(t => t.type === 'tree')) {
+      if (Math.hypot(gap(flag.x, thing.x), gap(flag.z, thing.z)) < 5.5) field.splice(field.indexOf(thing), 1);
+    }
+    const turn = Math.random() * Math.PI * 2;
+    for (let i = 0; i < HIDING_TREES; i++) {
+      const around = turn + i / HIDING_TREES * Math.PI * 2;
+      field.push({ type: 'tree', size: 4.5,
+                   x: flag.x + Math.sin(around) * 3.2, z: flag.z + Math.cos(around) * 3.2 });
+    }
+    field.push(flag);
+  }
+
+  // If you have been looking for a while, say which way the flag is
+  function moveHunt(seconds) {
+    huntTime += seconds;
+    hint.hidden = here.puzzles || huntTime < HINT_AFTER;
+    if (hint.hidden) return;
+    const flag = field.find(t => t.type === 'flag');
+    const { depth, side } = lookFrom(player.x + gap(player.x, flag.x), player.z + gap(player.z, flag.z));
+    let way = side < 0 ? '⬅️ to your left' : '➡️ to your right';
+    if (Math.abs(side) < Math.abs(depth) * 0.5) way = depth > 0 ? '⬆️ in front of you' : '⬇️ behind you';
+    hint.textContent = 'Hint: the flag is ' + way;
+  }
+
+  // --- The cow field ---
+  function startCows() {
+    // Make a new field every time, so the golden cow is somewhere new
+    cowField.length = 0;
+    addThings(cowField, 'grass', GRASS_COUNT, 0.3);
+    addThings(cowField, 'cow', COW_COUNT, 1.8);
+    for (const cow of cowField.filter(t => t.type === 'cow')) {
+      cow.facing = Math.random() < 0.5 ? 1 : -1;
+    }
+    // The golden cow is always a good walk away
+    const angle = Math.random() * Math.PI * 2;
+    cowField.push({ type: 'cow', golden: true, facing: 1, size: 2.1,
+                    x: Math.sin(angle) * 25, z: Math.cos(angle) * 25 });
+    showMessage('Find the golden cow\nand moo at her!', 4);
+  }
+
+  function mooAtCows() {
+    // Cows close by moo back when you finish
+    const now = performance.now();
+    for (const thing of cowField) {
+      if (thing.type === 'cow' && distanceTo(thing) < 12) {
+        thing.answerStart = now + MOO_SECONDS * 1000;
+        thing.answerEnd = thing.answerStart + 1200;
+      }
+    }
+
+    const goldenCow = cowField.find(t => t.golden);
+    if (!gotCheese && distanceTo(goldenCow) < MOO_DISTANCE) {
+      gotCheese = true;
+      cheese++;
+      showCheese();
+      if (cheese >= CHEESE_FOR_BOSS) {
+        showMessage('🧀 ' + cheese + ' CHEESE! 🧀\nYOU GOT ' + SUPER_MOOS + ' SUPER MOOS!\nSpace to face the [BOSS]');
+      } else {
+        showMessage('🧀\nYOU GOT COW CHEESE!\nSpace for the next level');
+      }
+    }
+  }
+
+  // Saves your cheese and shows how much you have
+  function showCheese() {
+    localStorage.setItem('monkey-moos-cheese', cheese);
+    const count = document.getElementById('cheese-count');
+    count.textContent = '🧀 Cow cheese: ' + cheese + ' / ' + CHEESE_FOR_BOSS;
+    count.hidden = cheese === 0;
+  }
+  showCheese();
+
+  // --- Computer puzzles (City World) ---
+  // Each puzzle maker gives back:
+  //   ask: the question        show: the big picture
+  //   choices: the buttons     answer: which button is right (0 is the first)
+  //   hideAfter: seconds until the picture hides (only for memory puzzles)
+  const PUZZLES = [patternPuzzle, countingPuzzle, oddOnePuzzle, memoryPuzzle, robotPuzzle];
+  const EMOJIS = ['🐵', '🐮', '🍌', '🧀', '🍄', '🌴', '🥥', '🦍'];
+  const computer = document.getElementById('computer');
+  let puzzleNumber = 0;      // how many you have solved
+  let puzzle = null;         // the one on the screen (null means wait)
+  let puzzleTimer;
+
+  function randomNumber(low, high) {
+    return low + Math.floor(Math.random() * (high - low + 1));
+  }
+
+  function shuffle(list) {
+    const mixed = [...list];
+    for (let i = mixed.length - 1; i > 0; i--) {
+      const j = randomNumber(0, i);
+      [mixed[i], mixed[j]] = [mixed[j], mixed[i]];
+    }
+    return mixed;
+  }
+
+  // Mixes the right answer in with the wrong ones
+  function mixChoices(right, wrong) {
+    const choices = shuffle([right, ...wrong]);
+    return { choices, answer: choices.indexOf(right) };
+  }
+
+  function patternPuzzle() {
+    const [a, b, c, d] = shuffle(EMOJIS);
+    const pattern = shuffle([[a, b], [a, a, b], [a, b, b], [a, b, c]])[0];
+    const long = randomNumber(5, 7);
+    let show = '';
+    for (let i = 0; i < long; i++) show += pattern[i % pattern.length];
+    const right = pattern[long % pattern.length];
+    return { ask: 'What comes next?', show: show + '❓',
+             ...mixChoices(right, [a, b, c, d].filter(e => e !== right)) };
+  }
+
+  function countingPuzzle() {
+    const a = randomNumber(3, 7), b = randomNumber(2, 6), sum = a + b;
+    return { ask: 'How many bananas?', show: '🍌'.repeat(a) + '\n+\n' + '🍌'.repeat(b),
+             ...mixChoices(sum, shuffle([sum - 2, sum - 1, sum + 1, sum + 2]).slice(0, 3)) };
+  }
+
+  function oddOnePuzzle() {
+    const [same, odd] = shuffle([['🐵', '🙈'], ['🐮', '🐷'], ['🌕', '🌝'], ['🙂', '🙃']])[0];
+    const choices = Array(18).fill(same);
+    const answer = randomNumber(0, 17);
+    choices[answer] = odd;
+    return { ask: 'One of these is different. Click it!', show: '', choices, answer };
+  }
+
+  function memoryPuzzle() {
+    const code = shuffle(EMOJIS).slice(0, 4);
+    const right = code.join('');
+    const wrong = new Set();
+    while (wrong.size < 3) {
+      const other = shuffle(code).join('');
+      if (other !== right) wrong.add(other);
+    }
+    return { ask: 'Remember the secret code!', show: right, hideAfter: 3,
+             askAfter: 'What was the code?', ...mixChoices(right, [...wrong]) };
+  }
+
+  // You are the programmer: which arrows get the monkey to the banana?
+  const ARROWS = { '➡️': [1, 0], '⬇️': [0, 1], '⬅️': [-1, 0], '⬆️': [0, -1] };
+
+  function robotPuzzle() {
+    const SIZE = 4;
+    // Make a path that works, then put bricks in some other squares
+    const right = shuffle(['➡️', '➡️', '➡️', '⬇️', '⬇️']);
+    const onPath = new Set(['0,0']);
+    let x = 0, y = 0;
+    for (const arrow of right) {
+      x += ARROWS[arrow][0]; y += ARROWS[arrow][1];
+      onPath.add(x + ',' + y);
+    }
+    const goal = x + ',' + y;
+    const squares = [];
+    for (let i = 0; i < SIZE * SIZE; i++) squares.push(i % SIZE + ',' + Math.floor(i / SIZE));
+    const bricks = new Set(shuffle(squares.filter(s => !onPath.has(s))).slice(0, 6));
+
+    // Does this program really work?
+    function works(arrows) {
+      let px = 0, py = 0;
+      for (const arrow of arrows) {
+        px += ARROWS[arrow][0]; py += ARROWS[arrow][1];
+        if (px < 0 || py < 0 || px >= SIZE || py >= SIZE || bricks.has(px + ',' + py)) return false;
+      }
+      return px + ',' + py === goal;
+    }
+    const wrong = new Set();
+    while (wrong.size < 3) {
+      const arrows = shuffle(['➡️', '➡️', '➡️', '⬇️', '⬇️', '⬇️', '⬅️']).slice(0, 5);
+      if (!works(arrows)) wrong.add(arrows.join(''));
+    }
+
+    let show = '';
+    squares.forEach((s, i) => {
+      show += s === '0,0' ? '🐵' : s === goal ? '🍌' : bricks.has(s) ? '🧱' : '⬜';
+      if (i % SIZE === SIZE - 1) show += '\n';
+    });
+    return { ask: 'Program the monkey! Which arrows reach the banana?', show: show.trim(),
+             ...mixChoices(right.join(''), [...wrong]) };
+  }
+
+  function startComputer() {
+    if (document.pointerLockElement) document.exitPointerLock();   // you need your mouse
+    puzzleNumber = 0;
+    newPuzzle('Solve ' + PUZZLES.length + ' puzzles to get super moos!');
+  }
+
+  function newPuzzle(says) {
+    puzzle = PUZZLES[puzzleNumber]();
+    showPuzzle(puzzle.ask, puzzle.show, puzzle.hideAfter ? [] : puzzle.choices, says);
+    if (puzzle.hideAfter) {
+      puzzleTimer = setTimeout(() => {
+        showPuzzle(puzzle.askAfter, '❓❓❓❓', puzzle.choices, '');
+      }, puzzle.hideAfter * 1000);
+    }
+  }
+
+  function showPuzzle(ask, show, choices, says) {
+    document.getElementById('puzzle-top').textContent =
+      '💻 MONKEY COMPUTER   ' + '🟩'.repeat(puzzleNumber) + '⬛'.repeat(PUZZLES.length - puzzleNumber);
+    document.getElementById('puzzle-ask').textContent = ask;
+    document.getElementById('puzzle-show').textContent = show;
+    document.getElementById('puzzle-says').textContent = says;
+    const box = document.getElementById('puzzle-choices');
+    box.textContent = '';
+    choices.forEach((choice, i) => {
+      const button = document.createElement('button');
+      if (choices.length <= 9) {              // you can press the number too
+        const number = document.createElement('small');
+        number.textContent = i + 1;
+        button.append(number);
+      }
+      button.append(choice);
+      button.addEventListener('click', () => choose(i));
+      box.append(button);
+    });
+  }
+
+  function choose(i) {
+    // Only if that button is really there
+    if (!puzzle || !document.getElementById('puzzle-choices').children[i]) return;
+    const correct = i === puzzle.answer;
+    playBeep(correct);
+    if (!correct) {
+      newPuzzle('❌ BZZZT! Not that one. Try this one!');
+      return;
+    }
+    puzzle = null;
+    puzzleNumber++;
+    document.getElementById('puzzle-says').textContent = '✅ CORRECT!';
+    puzzleTimer = setTimeout(puzzleNumber < PUZZLES.length ? () => newPuzzle('') : computerWarning, 800);
+  }
+
+  function computerWarning() {
+    showPuzzle('⚠️ WARNING! ⚠️', '🤖🦍', [], '');
+    document.getElementById('puzzle-says').textContent =
+      'You unlocked ' + SUPER_MOOS + ' SUPER MOOS! But the CYBER GORILLA is coming...';
+    const button = document.createElement('button');
+    button.textContent = 'FIGHT! (space)';
+    button.addEventListener('click', e => {
+      e.stopPropagation();                  // so this click does not use up a super moo
+      fightCyberGorilla();
+    });
+    document.getElementById('puzzle-choices').append(button);
+  }
+
+  function fightCyberGorilla() {
+    bossRound = 2;            // the big fight, with your army
+    startLevel('boss');
+    grabMouse();
+  }
+
+  // --- The boss gorilla ---
+  // doing: 'fighting', 'runningAway', 'won' or 'lost'
+  const fight = { doing: 'fighting', health: 0, hearts: 0, superMoos: 0, throwIn: 0, ouch: 0,
+                  maxHealth: 0, chargeIn: 0 };
+  let gorilla;
+  let bossRound = 1;         // 1 is the first fight, 2 is the rematch with your army
+
+  function startBoss() {
+    fight.doing = 'fighting';
+    fight.maxHealth = bossRound === 1 ? BOSS_HEALTH : REMATCH_HEALTH;
+    fight.health = fight.maxHealth;
+    fight.chargeIn = CHARGE_EVERY;
+    fight.hearts = HEARTS;
+    fight.superMoos = SUPER_MOOS;
+    fight.throwIn = 3;       // a little time to get ready
+    fight.ouch = 0;
+
+    arena.length = 0;
+    addThings(arena, 'grass', GRASS_COUNT, 0.3);
+    addThings(arena, 'tree', 12, 4.5);
+    gorilla = { type: 'gorilla', x: 0, z: 14, size: 5, goalX: 0, goalZ: 14, thinkIn: 2, hurt: 0, charge: null };
+    arena.push(gorilla);
+    if (bossRound === 2) addArmy(false);
+    showBossStatus();
+    if (here.puzzles) showMessage('[BOSS]!\nYour monkey army came to help!', 2.5);
+    else showMessage(bossRound === 1 ? '[BOSS]!' : 'REMATCH!\nWatch out: now he charges at you!', 2.5);
+  }
+
+  function showBossStatus() {
+    const red = Math.max(0, Math.ceil(fight.health));
+    statusBox.textContent =
+      (here.puzzles ? '🤖' : '') + '🦍 ' + '🟥'.repeat(red) + '⬛'.repeat(fight.maxHealth - red) + '\n' +
+      '❤️'.repeat(fight.hearts) + '  Super moos: ' + fight.superMoos +
+      (gorilla.charge ? "\n⚠️ HE'S CHARGING! MOVE! ⚠️" : '');
+  }
+
+  function superMoo() {
+    fight.superMoos--;
+    // The moo flies the way you are looking
+    arena.push({ type: 'superMoo', x: player.x, z: player.z, angle: player.angle, size: 1, age: 0 });
+    showBossStatus();
+  }
+
+  function moveBoss(seconds) {
+    fight.ouch -= seconds;
+    game.classList.toggle('ouch', fight.ouch > 0);
+    gorilla.hurt -= seconds;
+
+    if (fight.doing === 'fighting') {
+      if (gorilla.charge) {
+        moveCharge(seconds);
+      } else {
+        moveGorilla(seconds);
+        fight.throwIn -= seconds;
+        if (fight.throwIn <= 0) {
+          fight.throwIn = THROW_EVERY;
+          throwCoconut();
+        }
+        if (bossRound === 2) {
+          fight.chargeIn -= seconds;
+          if (fight.chargeIn <= 0) startCharge();
+        }
+      }
+    }
+
+    if (fight.doing === 'runningAway') runAway(seconds);
+
+    // Copy the list, because things get removed as we go
+    for (const thing of [...arena]) {
+      if (thing.type === 'superMoo') moveSuperMoo(thing, seconds);
+      if (thing.type === 'coconut') moveCoconut(thing, seconds);
+      if (thing.type === 'banana') moveBanana(thing, seconds);
+      if (thing.type === 'monkey') moveMonkey(thing, seconds);
+    }
+
+    const mooFlying = arena.some(t => t.type === 'superMoo');
+    // With an army you can keep going: they never run out of bananas
+    if (bossRound === 1 && fight.doing === 'fighting' && fight.superMoos === 0 && !mooFlying) {
+      loseFight('OUT OF SUPER MOOS!');
+    }
+  }
+
+  function moveGorilla(seconds) {
+    // Every so often, pick a new spot around you to stomp to
+    gorilla.thinkIn -= seconds;
+    if (gorilla.thinkIn <= 0) {
+      gorilla.thinkIn = 2;
+      const angle = Math.atan2(gap(player.x, gorilla.x), gap(player.z, gorilla.z)) + (Math.random() - 0.5) * 2;
+      const far = 9 + Math.random() * 6;
+      gorilla.goalX = player.x + Math.sin(angle) * far;
+      gorilla.goalZ = player.z + Math.cos(angle) * far;
+    }
+    const dx = gap(gorilla.x, gorilla.goalX), dz = gap(gorilla.z, gorilla.goalZ);
+    const distance = Math.hypot(dx, dz);
+    if (distance < 0.2) return;
+    const step = Math.min(distance, 3 * seconds);
+    const spot = { x: gorilla.x + dx / distance * step, z: gorilla.z + dz / distance * step };
+    if (distanceTo(spot) > 4) Object.assign(gorilla, spot);
+  }
+
+  function throwCoconut() {
+    // He aims at where you are right now, so keep moving!
+    arena.push({
+      type: 'coconut', size: 0.5, x: gorilla.x, z: gorilla.z, height: 4, age: 0,
+      fromX: gorilla.x, fromZ: gorilla.z,
+      goX: gap(gorilla.x, player.x), goZ: gap(gorilla.z, player.z)
+    });
+  }
+
+  function moveCoconut(coconut, seconds) {
+    const FLY_TIME = 1.3;
+    coconut.age += seconds;
+    const t = coconut.age / FLY_TIME;       // 0 is thrown, 1 is landed
+    coconut.x = coconut.fromX + coconut.goX * t;
+    coconut.z = coconut.fromZ + coconut.goZ * t;
+    coconut.height = 4 * (1 - t) + 8 * t * (1 - t);
+    if (t < 1) return;
+
+    remove(coconut);
+    if (fight.doing === 'fighting' && distanceTo(coconut) < 1.3) {
+      loseHeart('BONK!');
+    }
+  }
+
+  function loseHeart(why) {
+    fight.hearts--;
+    fight.ouch = 0.4;
+    showBossStatus();
+    if (fight.hearts === 0) loseFight(why);
+  }
+
+  function hurtGorilla(damage) {
+    gorilla.hurt = damage >= 1 ? 0.4 : 0.12;   // a short flash for small hits
+    fight.health -= damage;
+    showBossStatus();
+    if (fight.health <= 0) winFight();
+  }
+
+  // --- His charge attack (only in the rematch) ---
+  function startCharge() {
+    // First he roars, so you have time to get ready
+    gorilla.charge = { wait: 1, left: 0, x: 0, z: 0, hit: false };
+    showBossStatus();
+  }
+
+  function moveCharge(seconds) {
+    const charge = gorilla.charge;
+    if (charge.wait > 0) {
+      charge.wait -= seconds;
+      if (charge.wait <= 0) {
+        // Now he picks a straight line right through you. Step sideways!
+        const distance = distanceTo(gorilla);
+        charge.x = gap(gorilla.x, player.x) / distance;
+        charge.z = gap(gorilla.z, player.z) / distance;
+        charge.left = distance + 8;
+      }
+      return;
+    }
+
+    const step = CHARGE_SPEED * seconds;
+    gorilla.x += charge.x * step;
+    gorilla.z += charge.z * step;
+    charge.left -= step;
+    if (!charge.hit && distanceTo(gorilla) < 2.3) {
+      charge.hit = true;       // he can only hit you once each charge
+      loseHeart('STOMPED!');
+    }
+    if (charge.left <= 0) {
+      gorilla.charge = null;
+      gorilla.thinkIn = 0;
+      fight.chargeIn = CHARGE_EVERY;
+      fight.throwIn = THROW_EVERY;
+      showBossStatus();
+    }
+  }
+
+  // --- Your monkey army ---
+  // Where each monkey stands: [how far to the side, how far in front of you]
+  const ARMY_SPOTS = [[-3.2, 5], [3.2, 5], [-4.8, 6.5], [4.8, 6.5], [-6.5, 8], [6.5, 8]];
+  let armyAngle = 0;         // which way the army is facing
+  let armyTime = 0;
+  let armyReady = false;
+
+  // The monkeys come running from Tree World
+  function startArmy() {
+    armyTime = 0;
+    armyReady = false;
+    arena.length = 0;
+    addThings(arena, 'grass', GRASS_COUNT, 0.3);
+    addArmy(true);
+    showMessage('Look! Somebody is coming...', 2.5);
+  }
+
+  function addArmy(farAway) {
+    armyAngle = 0;
+    ARMY_SPOTS.forEach(([side, forward], i) => {
+      arena.push({
+        type: 'monkey', size: 1.4, side, forward, hop: i, height: 0,
+        x: side * (farAway ? 2 : 1), z: forward + (farAway ? 20 + i * 1.5 : 0),
+        throwIn: 2 + i * BANANA_EVERY / ARMY_SPOTS.length
+      });
+    });
+  }
+
+  function moveArmy(seconds) {
+    armyTime += seconds;
+    for (const thing of arena) if (thing.type === 'monkey') moveMonkey(thing, seconds);
+    if (armyTime > 5 && !armyReady) {
+      armyReady = true;
+      showMessage('THE MONKEYS JOINED YOUR ARMY!\n🐵🍌 They throw bananas! 🍌🐵\nSpace to fight the gorilla again');
+    }
+  }
+
+  function moveMonkey(monkey, seconds) {
+    const fighting = level === 'boss' && fight.doing === 'fighting';
+    if (fighting) armyAngle = Math.atan2(gap(player.x, gorilla.x), gap(player.z, gorilla.z));
+
+    // Run to your spot in the army
+    const sin = Math.sin(armyAngle), cos = Math.cos(armyAngle);
+    const goalX = player.x + monkey.side * cos + monkey.forward * sin;
+    const goalZ = player.z - monkey.side * sin + monkey.forward * cos;
+    const dx = gap(monkey.x, goalX), dz = gap(monkey.z, goalZ);
+    const distance = Math.hypot(dx, dz);
+    const step = Math.min(distance, 7 * seconds);
+    if (distance > 0.1) {
+      monkey.x += dx / distance * step;
+      monkey.z += dz / distance * step;
+    }
+
+    // Hop when running, and hop for joy when you win
+    monkey.hop += seconds * 10;
+    const happy = level === 'boss' && (fight.doing === 'runningAway' || fight.doing === 'won');
+    monkey.height = distance > 0.3 || happy ? Math.abs(Math.sin(monkey.hop)) * 0.4 : 0;
+
+    if (fighting) {
+      monkey.throwIn -= seconds;
+      if (monkey.throwIn <= 0) {
+        monkey.throwIn = BANANA_EVERY;
+        throwBanana(monkey);
+      }
+    }
+  }
+
+  function throwBanana(monkey) {
+    arena.push({
+      type: 'banana', size: 0.7, x: monkey.x, z: monkey.z, height: 1, age: 0,
+      fromX: monkey.x, fromZ: monkey.z,
+      goX: gap(monkey.x, gorilla.x), goZ: gap(monkey.z, gorilla.z)
+    });
+  }
+
+  function moveBanana(banana, seconds) {
+    banana.age += seconds;                  // it flies for 0.8 seconds
+    const t = banana.age / 0.8;
+    banana.x = banana.fromX + banana.goX * t;
+    banana.z = banana.fromZ + banana.goZ * t;
+    banana.height = 1 + 1.5 * t + 6 * t * (1 - t);
+    if (t < 1) return;
+
+    remove(banana);
+    const missed = Math.hypot(gap(banana.x, gorilla.x), gap(banana.z, gorilla.z)) > 2;
+    if (fight.doing === 'fighting' && !missed) hurtGorilla(BANANA_DAMAGE);
+  }
+
+  function moveSuperMoo(wave, seconds) {
+    wave.age += seconds;
+    wave.x += Math.sin(wave.angle) * 25 * seconds;
+    wave.z += Math.cos(wave.angle) * 25 * seconds;
+    wave.size = 1 + wave.age * 3;           // it gets bigger as it flies
+
+    const hit = Math.hypot(gap(wave.x, gorilla.x), gap(wave.z, gorilla.z)) < 2.2;
+    if (hit && fight.doing === 'fighting') {
+      remove(wave);
+      hurtGorilla(MOO_DAMAGE);
+    } else if (wave.age > 1.2) {
+      remove(wave);
+    }
+  }
+
+  function remove(thing) {
+    arena.splice(arena.indexOf(thing), 1);
+  }
+
+  function winFight() {
+    fight.doing = 'runningAway';
+    gorilla.charge = null;
+    if (bossRound === 2 && !here.puzzles) {
+      cheese = Math.max(0, cheese - CHEESE_FOR_BOSS);   // the super moos used up your cheese
+      showCheese();
+    }
+    statusBox.textContent = "🦍💨 He's running away!";
+  }
+
+  function runAway(seconds) {
+    // Straight away from you, until he is too far to see
+    const dx = gap(player.x, gorilla.x), dz = gap(player.z, gorilla.z);
+    const distance = Math.hypot(dx, dz);
+    if (distance > WORLD_SIZE / 2 - 2) {
+      remove(gorilla);
+      fight.doing = 'won';
+      if (here.puzzles) {
+        saveNextWorld();
+        showMessage('YOU BEAT THE [BOSS]!\n🏙️ The city is saved! 🏙️\nSpace to go to [next world]');
+      } else if (bossRound === 1) showMessage('YOU BEAT THE [BOSS]!\n🏆🐵🏆\nSpace to see where he went...');
+      else showMessage('YOUR MONKEY ARMY WON!\n🏆🐵🍌🐵🏆\nSpace to go rebuild [world]');
+      return;
+    }
+    gorilla.x += dx / distance * RUN_AWAY_SPEED * seconds;
+    gorilla.z += dz / distance * RUN_AWAY_SPEED * seconds;
+  }
+
+  function loseFight(why) {
+    fight.doing = 'lost';
+    showMessage(why + '\nThe gorilla wins this time\nSpace to try again');
+  }
+
+  // --- The cutscene: the gorilla destroys Tree World ---
+  const movie = { time: 0, smashed: 0, done: false };
+
+  // What the words say, and when (in seconds)
+  const CAPTIONS = [
+    [0,    'Meanwhile, in [world], the monkey village...'],
+    [3.5,  'Uh oh... what is that noise?'],
+    [5.3,  'THE [BOSS]! RUN!'],
+    [8.5,  'He is smashing all the [house]s!'],
+    [14.3, 'ROOOOOAR!']
+  ];
+  const MOVIE_END = 17;
+
+  // Where things are: 0 is the left side of the screen, 1 is the right side
+  const HOUSE_TREES   = [0.2, 0.42, 0.64, 0.86];
+  const SMASH_TIMES   = [6.8, 8.8, 10.8, 12.8];
+  const VILLAGE_MONKEYS = [0.09, 0.3, 0.36, 0.53, 0.74, 0.94];
+  // The gorilla's walk: [time, place]
+  const GORILLA_WALK = [[5, -0.2], [6.3, 0.09], [7.4, 0.09], [8.3, 0.31], [9.4, 0.31],
+                        [10.3, 0.53], [11.4, 0.53], [12.3, 0.75], [13.3, 0.75], [14.2, 0.5]];
+
+  function startCutscene() {
+    movie.time = 0;
+    movie.smashed = 0;
+    movie.done = false;
+  }
+
+  function moveCutscene(seconds) {
+    movie.time += seconds;
+    if (movie.smashed < SMASH_TIMES.length && movie.time >= SMASH_TIMES[movie.smashed]) {
+      movie.smashed++;
+      playCrashSound();
+    }
+    if (movie.time >= MOVIE_END && !movie.done) {
+      movie.done = true;
+      showMessage('[WORLD] IS DESTROYED!\nBut all the monkeys got away\nSpace to go on');
+    }
+  }
+
+  // Finds where the gorilla is right now, and if he is walking
+  function gorillaInMovie() {
+    const last = GORILLA_WALK[GORILLA_WALK.length - 1];
+    if (movie.time >= last[0]) return { place: last[1], walking: false };
+    for (let i = 1; i < GORILLA_WALK.length; i++) {
+      const [t1, p1] = GORILLA_WALK[i - 1], [t2, p2] = GORILLA_WALK[i];
+      if (movie.time < t2) {
+        const part = Math.max(0, (movie.time - t1) / (t2 - t1));
+        return { place: p1 + (p2 - p1) * part, walking: p1 !== p2 };
+      }
+    }
+  }
+
+  // --- Rebuilding Tree World ---
+  const PATCH_SPOTS = [[-5, 6], [0, 6], [5, 6], [-5, 11], [0, 11], [5, 11]];   // where you plant
+  const SITE_SPOTS  = [[-12, 18], [-4, 21], [4, 21], [12, 18]];                // where houses go
+  const REACH = 3;           // how close you must be to use something
+  const rebuild = { wood: 0, houses: 0, doneFor: 0 };
+
+  function startRebuild() {
+    rebuild.wood = 0;
+    rebuild.houses = 0;
+    rebuild.doneFor = 0;
+    village.length = 0;
+    addThings(village, 'grass', GRASS_COUNT, 0.3);
+    for (const [x, z] of PATCH_SPOTS) {
+      // growth: 0 is a new seed, 1 is a full tree
+      village.push({ type: 'patch', x, z, size: 4.5, planted: false, growth: 0, chops: 0, wobble: 0 });
+    }
+    for (const [x, z] of SITE_SPOTS) {
+      village.push({ type: 'site', x, z, size: 7, built: false, age: 0 });
+      village.push({ type: 'monkey', x: x + 2.2, z: z - 1, size: 1.4, hop: x, height: 0, happyFor: 0 });
+    }
+    showRebuildStatus();
+    showMessage('[world] needs you!\nPlant seeds in the dirt', 4);
+  }
+
+  function showRebuildStatus() {
+    statusBox.textContent = fillIn(
+      '[wood]: ' + rebuild.wood + '  (a house needs ' + WOOD_PER_HOUSE + ')\n' +
+      '🏠 Houses: ' + rebuild.houses + ' / ' + SITE_SPOTS.length);
+  }
+
+  // Finds the closest thing you can use, and what space would do to it
+  function findJob() {
+    let best = null;
+    for (const thing of village) {
+      const job = jobFor(thing);
+      if (!job) continue;
+      const distance = distanceTo(thing);
+      if (distance < REACH && (!best || distance < best.distance)) best = { ...job, thing, distance };
+    }
+    return best;
+  }
+
+  function jobFor(thing) {
+    if (thing.type === 'patch') {
+      if (!thing.planted) return { words: 'Space: plant a seed', action: plantSeed };
+      if (thing.growth < 1) return { words: 'Growing... moo at it!' };
+      return { words: 'Space: chop! (' + (CHOPS_PER_TREE - thing.chops) + ' more)', action: chopTree };
+    }
+    if (thing.type === 'site' && !thing.built) {
+      if (rebuild.wood >= WOOD_PER_HOUSE) return { words: 'Space: build a [house]!', action: buildHouse };
+      return { words: 'You need ' + (WOOD_PER_HOUSE - rebuild.wood) + ' more wood' };
+    }
+    return null;
+  }
+
+  function useSpace() {
+    if (rebuild.houses === SITE_SPOTS.length) {
+      if (rebuild.doneFor > 1.5) {
+        startNextWorld();
+      }
+      return;
+    }
+    const job = findJob();
+    if (job && job.action) job.action(job.thing);
+    else moo();
+  }
+
+  function plantSeed(patch) {
+    patch.planted = true;
+    patch.growth = 0;
+    patch.chops = 0;
+  }
+
+  function chopTree(patch) {
+    patch.chops++;
+    patch.wobble = 0.3;
+    playCrashSound(0.15);
+    if (patch.chops < CHOPS_PER_TREE) return;
+    patch.planted = false;      // now you can plant here again
+    patch.growth = 0;
+    rebuild.wood += WOOD_PER_TREE;
+    showRebuildStatus();
+  }
+
+  function buildHouse(site) {
+    site.built = true;
+    site.age = 0;
+    rebuild.wood -= WOOD_PER_HOUSE;
+    rebuild.houses++;
+    playCrashSound(0.4);
+    for (const thing of village) if (thing.type === 'monkey') thing.happyFor = 3;
+    showRebuildStatus();
+    if (rebuild.houses === SITE_SPOTS.length) {
+      saveNextWorld();
+      showMessage('[WORLD] IS REBUILT!\n🏡🐵🎉🐵🏡\nSpace to go to [next world]');
+    }
+  }
+
+  // Trees love moos
+  function mooAtTrees() {
+    for (const thing of village) {
+      if (thing.type === 'patch' && thing.planted && distanceTo(thing) < 10) {
+        thing.growth = Math.min(1, thing.growth + MOO_GROWTH);
+      }
+    }
+  }
+
+  function moveRebuild(seconds) {
+    const done = rebuild.houses === SITE_SPOTS.length;
+    if (done) rebuild.doneFor += seconds;
+    for (const thing of village) {
+      if (thing.type === 'patch') {
+        if (thing.planted) thing.growth = Math.min(1, thing.growth + seconds / GROW_TIME);
+        thing.wobble = Math.max(0, thing.wobble - seconds);
+      } else if (thing.type === 'site') {
+        thing.age += seconds;
+      } else if (thing.type === 'monkey') {
+        thing.hop += seconds * 10;
+        thing.happyFor -= seconds;
+        thing.height = done || thing.happyFor > 0 ? Math.abs(Math.sin(thing.hop)) * 0.5 : 0;
+      }
+    }
+    const job = done ? null : findJob();
+    hint.hidden = !job;
+    if (job) hint.textContent = fillIn(job.words);
+  }
+
+  // --- Vine swinging ---
+  function startVines() {
+    trip.falls = 0;
+    trip.vine = null;
+    standOnStart();
+  }
+
+  function standOnStart() {
+    trip.doing = 'standing';
+    player.z = 0;
+    player.y = HANG_HEIGHT;
+  }
+
+  function jumpOrLetGo() {
+    if (trip.doing === 'standing') {
+      trip.doing = 'flying';
+      trip.speedZ = 6;
+      trip.speedY = 5;
+    } else if (trip.doing === 'swinging') {
+      // You fly off in whatever direction the vine was moving you
+      trip.doing = 'flying';
+      trip.speedZ = trip.swingSpeed * VINE_LENGTH * Math.cos(trip.swing);
+      trip.speedY = trip.swingSpeed * VINE_LENGTH * Math.sin(trip.swing);
+      game.classList.remove('holding');
+    } else if (trip.doing === 'won' && !isMooing) {
+      finishLevel();
+    }
+  }
+
+  function grabVine(vine, direction) {
+    trip.doing = 'swinging';
+    trip.vine = vine;
+    trip.swing = 0;
+    // Just enough speed to swing up to SWING_ANGLE
+    const top = SWING_ANGLE * Math.PI / 180;
+    trip.swingSpeed = direction * Math.sqrt(2 * GRAVITY / VINE_LENGTH * (1 - Math.cos(top)));
+    game.classList.add('holding');
+    putPlayerOnVine();
+  }
+
+  function putPlayerOnVine() {
+    player.z = trip.vine.z + VINE_LENGTH * Math.sin(trip.swing);
+    player.y = VINE_TOP - VINE_LENGTH * Math.cos(trip.swing);
+  }
+
+  function moveOnVines(seconds) {
+    if (trip.doing === 'swinging') {
+      trip.swingSpeed -= GRAVITY / VINE_LENGTH * Math.sin(trip.swing) * seconds;
+      trip.swing += trip.swingSpeed * seconds;
+      putPlayerOnVine();
+    } else if (trip.doing === 'flying') {
+      fly(seconds);
+    } else if (trip.doing === 'splashed') {
+      trip.wait -= seconds;
+      if (trip.wait <= 0) {
+        // Try again from the last vine you were on
+        message.hidden = true;
+        if (trip.vine) grabVine(trip.vine, 1);
+        else standOnStart();
+      }
+    }
+  }
+
+  function fly(seconds) {
+    const oldZ = player.z, oldY = player.y;
+    trip.speedY -= GRAVITY * seconds;
+    player.y += trip.speedY * seconds;
+    player.z += trip.speedZ * seconds;
+
+    // Did you just reach a different vine?
+    for (const vine of vines) {
+      const crossed = (oldZ < vine.z) !== (player.z < vine.z);
+      const canReach = player.y > HANG_HEIGHT - 1.2 && player.y < VINE_TOP;
+      if (vine !== trip.vine && crossed && canReach) {
+        grabVine(vine, Math.sign(trip.speedZ));
+        return;
+      }
+    }
+
+    // Did you land on the finish?
+    const standing = finishPlatform.top + EYE_HEIGHT;
+    if (player.z > finishPlatform.near && oldY >= standing && player.y <= standing) {
+      player.y = standing;
+      trip.doing = 'won';
+      const falls = trip.falls === 1 ? '1 splash' : trip.falls + ' splashes';
+      showMessage('YOU MADE IT!\n' + falls + '\nSpace to go on');
+      moo();
+      return;
+    }
+
+    // Did you fall in the water?
+    if (player.y < 0.5) {
+      player.y = 0.5;
+      trip.doing = 'splashed';
+      trip.wait = 1.2;
+      trip.falls++;
+      showMessage('SPLASH!');
+    }
+  }
+
+  // --- Drawing ---
+  let horizon = 0;           // where the sky meets the ground on the screen
+
+  function fitScreen() {
+    world.width  = window.innerWidth  * devicePixelRatio;
+    world.height = window.innerHeight * devicePixelRatio;
+  }
+  window.addEventListener('resize', fitScreen);
+
+  function drawWorld() {
+    if (level === 'cutscene') { drawCutscene(); return; }
+    const w = world.width, h = world.height;
+    const onVines = level === 'vines';
+    horizon = h * 0.45;
+    // Swinging tips your head up and down
+    if (onVines && trip.doing === 'swinging') horizon += trip.swing * h * 0.15;
+
+    // Sky, then ground (or water)
+    const sky = pen.createLinearGradient(0, 0, 0, horizon);
+    // The boss fight is at sunset
+    const sunset = level === 'boss' || level === 'army';
+    const skyColors = sunset ? here.bossSky : here.sky;
+    sky.addColorStop(0, skyColors[0]);
+    sky.addColorStop(1, skyColors[1]);
+    pen.fillStyle = sky;
+    pen.fillRect(0, 0, w, horizon);
+    if (here === WORLDS.cave) drawStalactites();
+    if (here === WORLDS.city) drawSkyline();
+    const ground = pen.createLinearGradient(0, horizon, 0, h);
+    const groundColors = onVines ? here.water : here.ground;
+    ground.addColorStop(0, groundColors[0]);
+    ground.addColorStop(1, groundColors[1]);
+    pen.fillStyle = ground;
+    pen.fillRect(0, horizon, w, h - horizon);
+
+    // Work out which things are in front of you
+    const visible = [];
+    for (const thing of thingsHere()) {
+      const x = player.x + gap(player.x, thing.x), z = player.z + gap(player.z, thing.z);
+      const distance = Math.hypot(x - player.x, z - player.z);
+      const depth = lookFrom(x, z).depth;
+      if (depth > 0.3 && distance < WORLD_SIZE / 2) visible.push({ thing, x, z, depth, distance });
+    }
+    if (onVines) {
+      for (const vine of vines) {
+        const holdingIt = trip.doing === 'swinging' && trip.vine === vine;
+        const depth = lookFrom(vine.x, vine.z).depth;
+        if (depth > 0.3 && !holdingIt) visible.push({ thing: vine, x: vine.x, z: vine.z, depth, distance: depth });
+      }
+      for (const platform of [startPlatform, finishPlatform]) {
+        const depth = lookFrom(0, (platform.near + platform.far) / 2).depth;
+        visible.push({ thing: platform, depth, distance: Math.abs(depth) });
+      }
+    }
+
+    // Draw far things first, so near things cover them up
+    visible.sort((a, b) => b.depth - a.depth);
+    for (const { thing, x, z, distance } of visible) {
+      // Far things fade in gently
+      pen.globalAlpha = Math.max(0, Math.min(1, (WORLD_SIZE / 2 - distance) / 8));
+      if (thing.type === 'platform') { drawPlatform(thing); continue; }
+      if (thing.type === 'vine') { drawVine(thing); continue; }
+
+      const spot = toScreen(x, 0, z);
+      const size = thing.size * spot.scale;
+      if (spot.x + size < 0 || spot.x - size > w) continue;
+      if (thing.type === 'tree') drawTree(spot.x, spot.y, size, Math.floor(Math.abs(thing.x) * 10));
+      else if (thing.type === 'cow') drawCow(spot.x, spot.y, size, thing);
+      else if (thing.type === 'gorilla') drawGorilla(spot.x, spot.y, size);
+      else if (thing.type === 'coconut') drawCoconut(spot, size, thing);
+      else if (thing.type === 'superMoo') drawSuperMoo(spot, size);
+      else if (thing.type === 'patch') drawPatch(spot, size, thing, distance);
+      else if (thing.type === 'site') drawSite(spot.x, spot.y, size, thing);
+      else if (thing.type === 'banana') drawBanana(spot, size, thing);
+      else if (thing.type === 'monkey') drawLittleMonkey(spot.x, spot.y - thing.height * spot.scale, size, false);
+      else if (thing.type === 'flag') drawFlag(spot.x, spot.y, size);
+      else if (thing.type === 'lilypad') drawLilypad(spot.x, spot.y, size, distance);
+      else drawGrass(spot.x, spot.y, size);
+    }
+    pen.globalAlpha = 1;
+
+    if (onVines && trip.doing === 'swinging') drawHeldVine();
+  }
+
+  // Far away buildings all around you
+  function drawSkyline() {
+    const h = world.height, COUNT = 60;
+    for (let i = 0; i < COUNT; i++) {
+      let turn = i / COUNT * Math.PI * 2 - player.angle;
+      turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+      if (Math.abs(turn) > 1.2) continue;
+      const x = world.width / 2 + Math.tan(turn) * h * 0.8;
+      const tall = h * (0.08 + (i * 7 % 11) * 0.017), wide = h * 0.09;
+      pen.fillStyle = i % 2 ? '#10162e' : '#171f40';
+      pen.fillRect(x - wide / 2, horizon - tall, wide, tall);
+      pen.fillStyle = '#ffd76a';
+      for (let light = 0; light < 5; light++) {
+        pen.fillRect(x - wide * 0.35 + (i + light * 3) % 4 * wide * 0.2, horizon - tall * (0.15 + light * 0.16), h * 0.006, h * 0.008);
+      }
+    }
+  }
+
+  // Pointy rocks hanging from the roof of the cave
+  function drawStalactites() {
+    const h = world.height, COUNT = 44;
+    for (let i = 0; i < COUNT; i++) {
+      // They are all around you, so they slide by when you turn
+      let turn = i / COUNT * Math.PI * 2 - player.angle;
+      turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+      if (Math.abs(turn) > 1.2) continue;
+      const x = world.width / 2 + Math.tan(turn) * h * 0.8;
+      const long = h * (0.1 + (i * 7 % 11) * 0.018);
+      const wide = h * (0.03 + (i * 5 % 7) * 0.006);
+      pen.fillStyle = i % 2 ? '#2a2140' : '#352b50';
+      pen.beginPath();
+      pen.moveTo(x - wide, 0);
+      pen.lineTo(x, long);
+      pen.lineTo(x + wide, 0);
+      pen.fill();
+    }
+  }
+
+  // Where a spot is compared to where you are looking
+  function lookFrom(x, z) {
+    const dx = x - player.x, dz = z - player.z;
+    const sin = Math.sin(player.angle), cos = Math.cos(player.angle);
+    return {
+      depth: dx * sin + dz * cos,   // how far in front of you
+      side:  dx * cos - dz * sin    // how far to your right
+    };
+  }
+
+  // Turns a spot in the world into a spot on the screen
+  function toScreen(x, y, z) {
+    const { depth, side } = lookFrom(x, z);
+    return placeOnScreen(side, y, depth);
+  }
+  function placeOnScreen(side, y, depth) {
+    const scale = world.height * 0.8 / depth;   // near things look bigger
+    return { x: world.width / 2 + side * scale, y: horizon + (player.y - y) * scale, scale };
+  }
+
+  // Draws a flat shape in the world, cutting off any part behind you
+  function drawShape(corners, color) {
+    const NEAR = 0.1;
+    const spots = corners.map(([x, y, z]) => ({ ...lookFrom(x, z), y }));
+    const points = [];
+    spots.forEach((a, i) => {
+      const b = spots[(i + 1) % spots.length];
+      if (a.depth >= NEAR) points.push(a);
+      if ((a.depth >= NEAR) !== (b.depth >= NEAR)) {
+        const t = (NEAR - a.depth) / (b.depth - a.depth);
+        points.push({ depth: NEAR, side: a.side + (b.side - a.side) * t, y: a.y + (b.y - a.y) * t });
+      }
+    });
+    if (points.length < 3) return;
+    pen.fillStyle = color;
+    pen.beginPath();
+    for (const p of points) {
+      const spot = placeOnScreen(p.side, p.y, p.depth);
+      pen.lineTo(spot.x, spot.y);
+    }
+    pen.fill();
+  }
+
+  function drawPlatform({ near, far, top, flag }) {
+    const L = -2.5, R = 2.5, low = top - 0.4;
+    // Legs, then the edge facing you, then the top
+    for (const x of [L + 0.3, R - 0.3]) {
+      for (const z of [far - 0.3, near + 0.3]) {
+        drawShape([[x - 0.2, 0, z], [x + 0.2, 0, z], [x + 0.2, low, z], [x - 0.2, low, z]], '#5a3a1c');
+      }
+    }
+    const edge = player.z < near ? near : far;
+    drawShape([[L, low, edge], [R, low, edge], [R, top, edge], [L, top, edge]], '#7d5228');
+    if (player.y > top) drawShape([[L, top, near], [R, top, near], [R, top, far], [L, top, far]], '#b07a42');
+    if (flag) {
+      const z = far - 0.5;
+      drawShape([[-1.86, top, z], [-1.74, top, z], [-1.74, top + 3.5, z], [-1.86, top + 3.5, z]], '#fff');
+      drawShape([[-1.74, top + 3.5, z], [-0.2, top + 3, z], [-1.74, top + 2.4, z]], '#e8413a');
+    }
+  }
+
+  function drawVine({ x, z }) {
+    // The branch it is tied to
+    drawShape([[-9, VINE_TOP, z], [9, VINE_TOP, z], [9, VINE_TOP + 0.5, z], [-9, VINE_TOP + 0.5, z]], '#6b4423');
+    const top = toScreen(x, VINE_TOP, z), bottom = toScreen(x, HANG_HEIGHT - 1, z);
+    drawLine(top.x, top.y, bottom.x, bottom.y, top.scale * 0.16, '#d3f04f');
+    drawCircle(bottom.x, bottom.y, top.scale * 0.2, '#d3f04f');
+    drawCircle(top.x, top.y, top.scale * 0.6, here.leaves);
+  }
+
+  // The vine in your hands, right in front of you
+  function drawHeldVine() {
+    const w = world.width, h = world.height;
+    const x = w / 2 + h * 0.2;
+    drawLine(x + h * 0.06, -h * 0.1, x, h * 1.1, h * 0.035, '#b5d63c');
+    for (const [y, armX] of [[0.62, 0.3], [0.78, -0.35]]) {
+      drawLine(x + h * armX, h * 1.15, x, h * y, h * 0.09, '#7a4a26');
+      for (let finger = 0; finger < 4; finger++) {
+        const fy = h * (y - 0.045 + finger * 0.03);
+        drawLine(x - h * 0.028, fy, x + h * 0.045, fy, h * 0.034, finger % 2 ? '#e6ba84' : '#f0c896');
+      }
+    }
+  }
+
+  function drawLine(x1, y1, x2, y2, width, color) {
+    pen.strokeStyle = color;
+    pen.lineWidth = width;
+    pen.lineCap = 'round';
+    pen.beginPath();
+    pen.moveTo(x1, y1);
+    pen.lineTo(x2, y2);
+    pen.stroke();
+  }
+
+  function drawLilypad(x, y, size, distance) {
+    // Lily pads look flatter from far away
+    const flat = Math.min(1, player.y / distance);
+    pen.fillStyle = here.lilypad;
+    pen.beginPath();
+    pen.ellipse(x, y, size, size * flat, 0, 0.3, Math.PI * 2 - 0.3);
+    pen.lineTo(x, y);
+    pen.fill();
+  }
+
+  // x, y is where the thing touches the ground
+  function drawTree(x, y, size, id = 0) {
+    if (here === WORLDS.city) { drawBuilding(x, y, size, id); return; }
+    if (here === WORLDS.cave) { drawMushroom(x, y, size); return; }
+    pen.fillStyle = '#6b4423';
+    pen.fillRect(x - size * 0.06, y - size * 0.5, size * 0.12, size * 0.5);
+    drawCircle(x - size * 0.17, y - size * 0.55, size * 0.2,  '#2c7a36');
+    drawCircle(x + size * 0.17, y - size * 0.55, size * 0.2,  '#2c7a36');
+    drawCircle(x,               y - size * 0.75, size * 0.25, '#379144');
+  }
+
+  // The computer you look for in the city
+  function drawComputer(x, y, size) {
+    pen.fillStyle = '#6b7690';                   // desk
+    pen.fillRect(x - size * 0.3, y - size * 0.25, size * 0.6, size * 0.04);
+    pen.fillRect(x - size * 0.27, y - size * 0.25, size * 0.04, size * 0.25);
+    pen.fillRect(x + size * 0.23, y - size * 0.25, size * 0.04, size * 0.25);
+    pen.fillStyle = '#c4ccd9';                   // screen
+    pen.fillRect(x - size * 0.03, y - size * 0.32, size * 0.06, size * 0.08);
+    pen.fillRect(x - size * 0.23, y - size * 0.64, size * 0.46, size * 0.34);
+    pen.fillStyle = '#7dffb0';
+    pen.fillRect(x - size * 0.2, y - size * 0.61, size * 0.4, size * 0.28);
+    drawWords('?', x, y - size * 0.38, size * 0.26, '#06121f');
+    // A big arrow, so you can see it from far away
+    const bob = Math.sin(performance.now() / 250) * size * 0.04;
+    drawLine(x, y - size * 1.1 + bob, x, y - size * 0.8 + bob, size * 0.05, '#ffd93d');
+    drawLine(x - size * 0.09, y - size * 0.89 + bob, x, y - size * 0.8 + bob, size * 0.05, '#ffd93d');
+    drawLine(x + size * 0.09, y - size * 0.89 + bob, x, y - size * 0.8 + bob, size * 0.05, '#ffd93d');
+  }
+
+  function drawFlag(x, y, size) {
+    if (here === WORLDS.city) { drawComputer(x, y, size); return; }
+    drawLine(x, y, x, y - size, size * 0.03, '#fff');
+    pen.fillStyle = '#e8413a';
+    pen.beginPath();
+    pen.moveTo(x, y - size);
+    pen.lineTo(x + size * 0.4, y - size * 0.85);
+    pen.lineTo(x, y - size * 0.7);
+    pen.fill();
+  }
+
+  function drawCow(x, y, size, cow) {
+    const skin = cow.golden ? '#ffd23a' : '#fff';
+    const spots = cow.golden ? '#e59a12' : '#2b2b2b';
+    pen.save();
+    pen.translate(x, y);
+    pen.scale(size * cow.facing, size);   // from here on, 1 is one cow tall
+
+    // Tail and legs
+    drawLine(-0.55, -0.7, -0.68, -0.35, 0.04, spots);
+    for (const legX of [-0.42, -0.25, 0.25, 0.42]) {
+      drawLine(legX, -0.4, legX, -0.1, 0.11, skin);
+      drawLine(legX, -0.06, legX, -0.05, 0.11, '#5a4636');
+    }
+    // Udder, body and spots
+    drawOval(-0.15, -0.32, 0.13, 0.1, '#f5a9b0');
+    drawOval(0, -0.58, 0.6, 0.28, skin);
+    drawOval(-0.28, -0.66, 0.17, 0.13, spots);
+    drawOval(0.1, -0.52, 0.15, 0.12, spots);
+    // Horns, ears, head and nose
+    drawLine(0.56, -0.98, 0.52, -1.08, 0.05, '#d9c7a0');
+    drawLine(0.72, -0.98, 0.76, -1.08, 0.05, '#d9c7a0');
+    drawOval(0.44, -0.9, 0.1, 0.05, spots);
+    drawOval(0.84, -0.9, 0.1, 0.05, spots);
+    drawOval(0.64, -0.82, 0.17, 0.21, skin);
+    drawOval(0.66, -0.67, 0.17, 0.11, '#f5a9b0');
+    drawCircle(0.6, -0.67, 0.02, '#8a4a52');
+    drawCircle(0.72, -0.67, 0.02, '#8a4a52');
+    drawCircle(0.58, -0.87, 0.03, '#222');
+    drawCircle(0.71, -0.87, 0.03, '#222');
+    pen.restore();
+
+    // Mooing back
+    const now = performance.now();
+    if (now > cow.answerStart && now < cow.answerEnd) {
+      pen.font = size * 0.25 + 'px "Arial Black", Arial, sans-serif';
+      pen.textAlign = 'center';
+      pen.fillStyle = here.words;
+      pen.fillText('Moo!', x + size * 0.64 * cow.facing, y - size * 1.2);
+    }
+  }
+
+  function drawCutscene() {
+    const w = world.width, h = world.height, time = movie.time;
+    const groundY = h * 0.76;
+    pen.save();
+
+    // Everything shakes from his footsteps and smashes
+    let shake = time > 3.5 && time < 5.3 ? 0.004 : 0;
+    for (const smash of SMASH_TIMES) if (time > smash && time < smash + 0.5) shake = 0.015;
+    if (time > 14.3 && time < 16) shake = 0.008;
+    pen.translate(Math.sin(time * 70) * shake * h, Math.cos(time * 55) * shake * h);
+
+    // A nice blue sky that slowly turns red
+    fillScreen(here.movieSky);
+    pen.globalAlpha = Math.max(0, Math.min(0.85, (time - 5) / 9));
+    fillScreen('#c8462f');
+    pen.globalAlpha = 1;
+    pen.fillStyle = here.movieGround;
+    pen.fillRect(-w * 0.1, groundY - h * 0.06, w * 1.2, h);
+
+    HOUSE_TREES.forEach((place, i) => drawHouseTree(place * w, groundY, h * 0.6, time - SMASH_TIMES[i]));
+
+    // The monkeys hop around, then run for it
+    const scared = time > 5.3;
+    VILLAGE_MONKEYS.forEach((place, i) => {
+      const x = place * w + (scared ? (time - 5.3) * w * 0.4 : 0);
+      if (x > w * 1.2) return;
+      const frozen = time > 3.5 && !scared;     // they stop to listen
+      const hop = frozen ? 0 : Math.abs(Math.sin(time * (scared ? 12 : 4) + i)) * h * 0.04;
+      drawLittleMonkey(x, groundY + h * 0.04 - hop, h * 0.15, frozen || scared);
+      if (scared && i % 2 === 0) drawWords('Eek!', x, groundY - h * 0.14 - hop, h * 0.035, '#fff');
+    });
+
+    if (time > 5) {
+      const { place, walking } = gorillaInMovie();
+      const bounce = walking ? Math.abs(Math.sin(time * 9)) * h * 0.03 : 0;
+      const smashing = SMASH_TIMES.some(smash => time > smash - 0.5 && time < smash);
+      drawGorilla(place * w, groundY + h * 0.08 - bounce, h * 0.52,
+                  { running: false, armsUp: smashing || time > 14.3 });
+    }
+    pen.restore();
+
+    // Black movie bars with the words
+    pen.fillStyle = '#000';
+    pen.fillRect(0, 0, w, h * 0.08);
+    pen.fillRect(0, h * 0.88, w, h * 0.12);
+    let words = '';
+    for (const [start, caption] of CAPTIONS) if (time >= start) words = caption;
+    drawWords(fillIn(words), w / 2, h * 0.955, Math.min(h * 0.045, w * 0.032), '#ffd93d');
+    drawWords('X to skip', w - h * 0.1, h * 0.052, h * 0.022, '#999');
+  }
+
+  function fillScreen(color) {
+    pen.fillStyle = color;
+    pen.fillRect(-world.width * 0.1, -world.height * 0.1, world.width * 1.2, world.height * 1.2);
+  }
+
+  function drawWords(words, x, y, size, color) {
+    pen.font = size + 'px "Arial Black", Arial, sans-serif';
+    pen.textAlign = 'center';
+    pen.fillStyle = color;
+    pen.fillText(words, x, y);
+  }
+
+  function drawStump(x, y, size) {
+    pen.fillStyle = here.trunk;
+    pen.beginPath();
+    for (const [dx, dy] of [[-0.06, 0], [-0.06, -0.13], [-0.03, -0.08], [0, -0.16], [0.03, -0.09], [0.06, -0.12], [0.06, 0]]) {
+      pen.lineTo(x + dx * size, y + dy * size);
+    }
+    pen.fill();
+  }
+
+  // A patch of dirt, and whatever is growing in it
+  function drawPatch(spot, size, patch, distance) {
+    const flat = Math.min(0.6, player.y / distance);
+    drawOval(spot.x, spot.y, spot.scale * 1.1, spot.scale * 1.1 * flat, '#7b5230');
+    drawOval(spot.x, spot.y, spot.scale * 0.8, spot.scale * 0.8 * flat, '#5f3d21');
+    if (!patch.planted) return;
+    if (patch.growth < 0.12) {
+      // A little sprout
+      const tall = spot.scale * 0.35;
+      drawLine(spot.x, spot.y, spot.x, spot.y - tall, tall * 0.15, '#5fbf4a');
+      drawOval(spot.x - tall * 0.25, spot.y - tall, tall * 0.28, tall * 0.14, '#7ddc62');
+      drawOval(spot.x + tall * 0.25, spot.y - tall, tall * 0.28, tall * 0.14, '#7ddc62');
+      return;
+    }
+    pen.save();
+    pen.translate(spot.x, spot.y);
+    pen.rotate(Math.sin(patch.wobble * 40) * patch.wobble * 0.3);   // shakes when chopped
+    drawTree(0, 0, size * patch.growth);
+    pen.restore();
+  }
+
+  // A broken stump, or a new tree house that pops up
+  function drawSite(x, y, size, site) {
+    if (!site.built) { drawStump(x, y, size); return; }
+    const pop = Math.min(1, site.age / 0.5);
+    const tall = size * (pop + Math.sin(pop * Math.PI) * 0.2);
+    drawTree(x, y, tall);
+    drawTreeHouse(x, y, tall);
+  }
+
+  // smashedFor is how many seconds ago it got smashed (less than 0: not yet)
+  function drawHouseTree(x, y, size, smashedFor) {
+    const smashed = smashedFor > 0;
+    if (smashed) drawStump(x, y, size);
+
+    // The tree tips over, faster and faster, until it hits the ground
+    const fallen = smashed ? Math.min(1, (smashedFor / 0.7) ** 2) : 0;
+    pen.save();
+    pen.translate(x, y - (smashed ? size * 0.1 : 0));
+    pen.rotate(fallen * 1.5);
+    drawTree(0, 0, size);
+    pen.restore();
+
+    if (!smashed) {
+      drawTreeHouse(x, y, size);
+      return;
+    }
+
+    // Pieces of the house fly everywhere
+    for (let i = 0; i < 12; i++) {
+      const fly = Math.min(smashedFor, 1.1);
+      const px = x + (i - 5.5) * 0.09 * size * fly;
+      const py = Math.min(y + (i % 4) * size * 0.03,
+                          y - size * (0.3 + (0.5 + i % 3 * 0.25) * fly - 1.4 * fly * fly));
+      const turn = i + fly * (4 + i % 3);
+      const dx = Math.cos(turn) * size * 0.05, dy = Math.sin(turn) * size * 0.05;
+      drawLine(px - dx, py - dy, px + dx, py + dy, size * 0.022, i % 3 ? '#c98d4e' : '#b5402e');
+    }
+
+    // Puffs of dust that float up and fade
+    for (let i = 0; i < 5; i++) {
+      pen.globalAlpha = Math.max(0, 0.6 - smashedFor * 0.25);
+      drawCircle(x + (i - 2) * size * 0.13, y - smashedFor * size * (0.05 + i % 2 * 0.05),
+                 size * (0.06 + Math.min(smashedFor, 2) * 0.05), '#cbbba5');
+    }
+    pen.globalAlpha = 1;
+  }
+
+  function drawTreeHouse(x, y, size) {
+    pen.save();
+    pen.translate(x, y);
+    pen.scale(size, size);   // from here on, 1 is one tree tall
+    // Ladder
+    drawLine(-0.03, 0, -0.03, -0.22, 0.01, '#e0b070');
+    drawLine(0.03, 0, 0.03, -0.22, 0.01, '#e0b070');
+    for (let step = 0; step < 5; step++) drawLine(-0.03, -0.03 - step * 0.04, 0.03, -0.03 - step * 0.04, 0.01, '#e0b070');
+    // Floor, walls, door, window and roof
+    pen.fillStyle = '#8a5a2b'; pen.fillRect(-0.19, -0.24, 0.38, 0.025);
+    pen.fillStyle = '#c98d4e'; pen.fillRect(-0.14, -0.41, 0.28, 0.17);
+    pen.fillStyle = '#5a3310'; pen.fillRect(-0.035, -0.35, 0.07, 0.11);
+    pen.fillStyle = '#ffe58a'; pen.fillRect(0.06, -0.36, 0.05, 0.05);
+    pen.fillStyle = '#b5402e';
+    pen.beginPath();
+    pen.moveTo(-0.19, -0.4); pen.lineTo(0, -0.54); pen.lineTo(0.19, -0.4);
+    pen.fill();
+    pen.restore();
+  }
+
+  function drawLittleMonkey(x, y, size, scared) {
+    const fur = '#7a4a26', skin = '#f0c896';
+    pen.save();
+    pen.translate(x, y);
+    pen.scale(size, size);   // from here on, 1 is one little monkey tall
+    // Tail, legs and arms
+    drawLine(-0.15, -0.15, -0.34, -0.22, 0.05, fur);
+    drawLine(-0.34, -0.22, -0.36, -0.38, 0.05, fur);
+    for (const side of [-1, 1]) {
+      drawLine(side * 0.09, -0.12, side * 0.11, -0.03, 0.08, fur);
+      drawLine(side * 0.14, -0.36, side * 0.32, scared ? -0.6 : -0.22, 0.07, fur);
+      drawCircle(side * 0.27, -0.7, 0.09, fur);
+      drawCircle(side * 0.27, -0.7, 0.05, skin);
+    }
+    // Body, head and face
+    drawOval(0, -0.26, 0.18, 0.2, fur);
+    drawOval(0, -0.24, 0.11, 0.14, skin);
+    drawCircle(0, -0.7, 0.27, fur);
+    drawCircle(-0.09, -0.74, 0.11, skin);
+    drawCircle(0.09, -0.74, 0.11, skin);
+    drawOval(0, -0.6, 0.18, 0.12, skin);
+    drawCircle(-0.08, -0.74, scared ? 0.045 : 0.03, '#222');
+    drawCircle(0.08, -0.74, scared ? 0.045 : 0.03, '#222');
+    if (scared) drawOval(0, -0.57, 0.05, 0.06, '#5c1a1a');
+    else {
+      pen.strokeStyle = '#222';
+      pen.lineWidth = 0.02;
+      pen.beginPath();
+      pen.arc(0, -0.63, 0.08, 0.3, Math.PI - 0.3);
+      pen.stroke();
+    }
+    pen.restore();
+  }
+
+  // How the gorilla is standing during the fight
+  function fightPose() {
+    const charge = gorilla.charge;
+    return {
+      running: fight.doing === 'runningAway',
+      charging: charge && charge.wait <= 0,
+      armsUp: fight.doing !== 'fighting' || (charge ? charge.wait > 0 : fight.throwIn < 0.6)
+    };
+  }
+
+  function drawGorilla(x, y, size, pose = fightPose()) {
+    if (here === WORLDS.city) drawGlitchyGorilla(x, y, size, pose);
+    else drawGorillaBody(x, y, size, pose);
+  }
+
+  // The Cyber Gorilla is broken! We cut him into strips and slide them around.
+  // This only changes how he looks. Your moos still hit him in the same place.
+  function drawGlitchyGorilla(x, y, size, pose) {
+    const now = performance.now() / 1000;
+    const tick = Math.floor(now * 9);          // he glitches 9 times a second
+    // Looks random, but stays the same until the next tick
+    const random = (n) => Math.abs(Math.sin(tick * 12.9 + n * 78.2) * 43758.5) % 1;
+
+    // He sways from side to side, and sometimes he suddenly jerks over
+    let tilt = Math.sin(now * 2.3) * 0.75;
+    if (random(1) < 0.25) tilt += random(2) - 0.5;
+    tilt = Math.max(-1, Math.min(1, tilt)) * TILT * Math.PI / 180;
+
+    const power = GLITCH * (gorilla && gorilla.hurt > 0 ? 2 : 1);   // extra glitchy when hit
+    const tilted = (slide, ghost) => {
+      pen.save();
+      pen.translate(x + slide * size, y);
+      pen.rotate(tilt);
+      drawGorillaBody(0, 0, size, pose, ghost);
+      pen.restore();
+    };
+
+    // Pink and blue ghosts behind him
+    if (power > 0) {
+      const spread = (0.07 + random(3) * 0.06) * power;
+      pen.save();
+      pen.globalAlpha = 0.6;
+      tilted(-spread, '#ff2ea6');
+      tilted(spread, '#2ef2ff');
+      pen.restore();
+    }
+
+    // Now draw him one strip at a time. Some strips slide out of place.
+    const STRIPS = 12, top = y - size * 1.35, tall = size * 1.6 / STRIPS;
+    for (let i = 0; i < STRIPS; i++) {
+      const slide = random(i + 10) < 0.35 ? (random(i + 30) - 0.5) * 0.4 * power : 0;
+      pen.save();
+      pen.beginPath();
+      pen.rect(x - size * 3, top + i * tall, size * 6, tall + 1);
+      pen.clip();
+      tilted(slide);
+      pen.restore();
+    }
+
+    // Broken pixels floating around him
+    for (let i = 0; i < 10 * GLITCH; i++) {
+      pen.fillStyle = ['#ff2ea6', '#2ef2ff', '#7dffb0'][i % 3];
+      pen.fillRect(x + (random(i + 50) - 0.5) * size * 1.3, y - random(i + 70) * size * 1.2,
+        size * (0.03 + random(i + 90) * 0.12), size * 0.025);
+    }
+  }
+
+  // If you give it a ghost color, the whole gorilla is that color
+  function drawGorillaBody(x, y, size, { running, armsUp, charging }, ghost) {
+    const hurt = gorilla && gorilla.hurt > 0;
+    const fur = ghost || (hurt ? '#c0392b' : here.fur);   // flashes red when hit
+    const skin = ghost || here.skin;
+    // Goes back and forth between -1 and 1 while he runs
+    const stride = running || charging ? Math.sin(performance.now() / 60) : 0;
+
+    pen.save();
+    pen.translate(x, y - Math.abs(stride) * size * 0.06);   // bounce!
+    pen.scale(size, size);   // from here on, 1 is one gorilla tall
+    pen.rotate(stride * 0.08);
+
+    // Legs, arms and body
+    drawLine(-0.17, -0.25, -0.2, -0.08 - Math.max(0, stride) * 0.12, 0.17, fur);
+    drawLine(0.17, -0.25, 0.2, -0.08 - Math.max(0, -stride) * 0.12, 0.17, fur);
+    for (const side of [-1, 1]) {
+      const handX = side * 0.43 + stride * 0.1;   // waves his arms in a panic
+      const handY = armsUp ? -1.05 : -0.15;
+      drawLine(side * 0.28, -0.62, side * 0.46, armsUp ? -0.8 : -0.42, 0.17, fur);
+      drawLine(side * 0.46, armsUp ? -0.8 : -0.42, handX, handY, 0.15, fur);
+      drawCircle(handX, handY, 0.09, skin);
+    }
+    drawOval(0, -0.46, 0.34, 0.31, fur);
+
+    if (running) {
+      // You only see his back: silver fur, the back of his head, and his bottom
+      drawOval(0, -0.55, 0.22, 0.15, '#8d8d98');
+      drawOval(0, -0.86, 0.19, 0.2, fur);
+      if (here === WORLDS.city) drawAntenna();
+      drawOval(-0.09, -0.27, 0.09, 0.08, skin);
+      drawOval(0.09, -0.27, 0.09, 0.08, skin);
+      pen.restore();
+      return;
+    }
+
+    drawOval(-0.12, -0.56, 0.12, 0.1, skin);
+    drawOval(0.12, -0.56, 0.12, 0.1, skin);
+
+    // Head and face
+    drawOval(0, -0.86, 0.19, 0.2, fur);
+    drawOval(0, -0.86, 0.14, 0.08, skin);
+    drawOval(0, -0.76, 0.14, 0.09, skin);
+    drawCircle(-0.02, -0.8, 0.012, '#222');
+    drawCircle(0.02, -0.8, 0.012, '#222');
+    drawCircle(-0.06, -0.87, 0.027, '#fff');
+    drawCircle(0.06, -0.87, 0.027, '#fff');
+    drawCircle(-0.055, -0.865, 0.013, '#c0201a');
+    drawCircle(0.055, -0.865, 0.013, '#c0201a');
+    // Angry eyebrows, and a mouth with teeth
+    drawLine(-0.11, -0.94, -0.025, -0.9, 0.025, '#1c1c20');
+    drawLine(0.11, -0.94, 0.025, -0.9, 0.025, '#1c1c20');
+    drawOval(0, -0.73, 0.075, 0.035, '#5c1a1a');
+    drawLine(-0.04, -0.75, -0.04, -0.735, 0.018, '#fff');
+    drawLine(0.04, -0.75, 0.04, -0.735, 0.018, '#fff');
+    if (here === WORLDS.city) {
+      // Robot parts: a glowing visor, a chest light and bolts
+      drawAntenna();
+      drawLine(-0.13, -0.87, 0.13, -0.87, 0.07, '#0b1020');
+      drawLine(-0.1, -0.87, 0.1, -0.87, 0.028, '#ff2e4d');
+      drawCircle(0, -0.45, 0.07, '#0b1020');
+      drawCircle(0, -0.45, 0.045, '#2ef2ff');
+      for (const side of [-1, 1]) {
+        drawCircle(side * 0.28, -0.62, 0.03, '#d8e2ee');
+        drawLine(side * 0.12, -0.3, side * 0.22, -0.36, 0.015, '#2ef2ff');
+      }
+    }
+    pen.restore();
+  }
+
+  function drawAntenna() {
+    drawLine(0, -1.04, 0, -1.14, 0.02, '#d8e2ee');
+    drawCircle(0, -1.16, 0.03, '#ff2e4d');
+  }
+
+  function drawCoconut(spot, size, coconut) {
+    drawOval(spot.x, spot.y, size * 0.6, size * 0.2, 'rgba(0,0,0,0.35)');   // shadow
+    const y = spot.y - coconut.height * spot.scale;
+    drawCircle(spot.x, y, size * 0.6, here.throws);   // a coconut, or a rock in Cave World
+    if (here === WORLDS.city) {              // the Cyber Gorilla throws energy balls
+      drawCircle(spot.x, y, size * 0.35, '#fff');
+      return;
+    }
+    for (const [dx, dy] of [[-0.15, -0.1], [0.15, -0.1], [0, 0.15]]) {
+      drawCircle(spot.x + dx * size, y + dy * size, size * 0.08, '#2e1a0a');
+    }
+  }
+
+  function drawBanana(spot, size, banana) {
+    pen.save();
+    pen.translate(spot.x, spot.y - banana.height * spot.scale);
+    pen.rotate(banana.age * 12);            // spin!
+    pen.fillStyle = '#ffdf2e';
+    pen.strokeStyle = '#7a5a10';
+    pen.lineWidth = size * 0.05;
+    pen.beginPath();
+    pen.moveTo(-size * 0.5, -size * 0.15);
+    pen.quadraticCurveTo(0, size * 0.65, size * 0.5, -size * 0.15);
+    pen.quadraticCurveTo(0, size * 0.2, -size * 0.5, -size * 0.15);
+    pen.fill();
+    pen.stroke();
+    pen.restore();
+  }
+
+  function drawSuperMoo(spot, size) {
+    pen.strokeStyle = '#ffe94a';
+    pen.lineWidth = size * 0.12;
+    for (const ring of [0.4, 0.7, 1]) {
+      pen.beginPath();
+      pen.arc(spot.x, spot.y - 1.5 * spot.scale, size * ring, 0, Math.PI * 2);
+      pen.stroke();
+    }
+  }
+
+  function drawOval(x, y, wide, tall, color) {
+    pen.fillStyle = color;
+    pen.beginPath();
+    pen.ellipse(x, y, wide, tall, 0, 0, Math.PI * 2);
+    pen.fill();
+  }
+
+  // Cave World has giant glowing mushrooms where trees would be
+  function drawMushroom(x, y, size) {
+    pen.fillStyle = here.trunk;
+    pen.fillRect(x - size * 0.06, y - size * 0.62, size * 0.12, size * 0.62);
+    drawOval(x, y - size * 0.58, size * 0.4, size * 0.07, '#7d3a99');    // under the cap
+    pen.fillStyle = here.leaves;
+    pen.beginPath();
+    pen.ellipse(x, y - size * 0.58, size * 0.4, size * 0.42, 0, Math.PI, 0);
+    pen.fill();
+    for (const [dx, dy, dot] of [[-0.2, 0.7, 0.05], [0.02, 0.86, 0.06], [0.2, 0.74, 0.045], [-0.02, 0.68, 0.035]]) {
+      drawCircle(x + dx * size, y - dy * size, dot * size, '#c9fff2');
+    }
+  }
+
+  // id makes the buildings look different from each other
+  function drawBuilding(x, y, size, id) {
+    const wide = size * 0.42, tall = size * (1.2 + id % 5 * 0.2);
+    const neon = ['#ff4fb8', '#2ef2ff', '#b6ff3c', '#ffb02e'][id % 4];
+    pen.fillStyle = ['#2b3357', '#3a2f57', '#24404f'][id % 3];
+    pen.fillRect(x - wide / 2, y - tall, wide, tall);
+    pen.fillStyle = neon;                        // glowing roof and door
+    pen.fillRect(x - wide / 2, y - tall, wide, size * 0.03);
+    pen.fillRect(x - size * 0.05, y - size * 0.14, size * 0.1, size * 0.14);
+    for (let row = 0; row * 0.14 < tall / size - 0.4; row++) {
+      for (let column = 0; column < 4; column++) {
+        const lightOn = (id + row * 3 + column * 5) % 7 < 4;
+        pen.fillStyle = lightOn ? '#ffe38a' : '#1a2040';
+        pen.fillRect(x - wide * 0.4 + column * wide * 0.21, y - tall + size * (0.08 + row * 0.14), wide * 0.14, size * 0.08);
+      }
+    }
+  }
+
+  function drawGrass(x, y, size) {
+    if (here === WORLDS.city) {
+      drawOval(x, y, size * 1.3, size * 0.2, here.grass);
+      return;
+    }
+    pen.fillStyle = here.grass;
+    pen.beginPath();
+    pen.moveTo(x - size * 0.4, y);
+    pen.lineTo(x - size * 0.4, y - size * 0.7);
+    pen.lineTo(x - size * 0.1, y - size * 0.2);
+    pen.lineTo(x, y - size);
+    pen.lineTo(x + size * 0.1, y - size * 0.2);
+    pen.lineTo(x + size * 0.4, y - size * 0.7);
+    pen.lineTo(x + size * 0.4, y);
+    pen.fill();
+  }
+
+  function drawCircle(x, y, radius, color) {
+    pen.fillStyle = color;
+    pen.beginPath();
+    pen.arc(x, y, radius, 0, Math.PI * 2);
+    pen.fill();
+  }
+
+  // --- Mooing ---
+  function moo() {
+    if (isMooing) return;   // finish one moo before the next
+    if (level === 'cutscene' || level === 'computer') return;   // shh!
+    isMooing = true;
+    game.classList.add('mooing');
+    mooBubble.hidden = false;
+    const isSuper = level === 'boss' && fight.doing === 'fighting' && fight.superMoos > 0;
+    mooBubble.textContent = isSuper ? 'SUPER MOOOOO!' : 'MOOOOO!';
+    if (isSuper) superMoo();
+    playMooSound(isSuper);
+    if (level === 'cows') mooAtCows();
+    if (level === 'rebuild') mooAtTrees();
+
+    setTimeout(() => {
+      isMooing = false;
+      game.classList.remove('mooing');
+      mooBubble.hidden = true;
+    }, MOO_SECONDS * 1000);
+  }
+
+  // Two happy notes, or one low buzz
+  function playBeep(happy) {
+    audio = audio || new AudioContext();
+    audio.resume();
+    (happy ? [660, 990] : [130]).forEach((note, i) => {
+      const start = audio.currentTime + i * 0.12;
+      const beep = audio.createOscillator();
+      beep.type = 'square';
+      beep.frequency.value = note;
+      const volume = audio.createGain();
+      volume.gain.setValueAtTime(0.08, start);
+      volume.gain.linearRampToValueAtTime(0, start + 0.25);
+      beep.connect(volume).connect(audio.destination);
+      beep.start(start);
+      beep.stop(start + 0.25);
+    });
+  }
+
+  // A crash is just a burst of fuzzy noise that fades away
+  function playCrashSound(length = 0.8) {
+    audio = audio || new AudioContext();
+    audio.resume();
+    const noise = audio.createBuffer(1, audio.sampleRate * length, audio.sampleRate);
+    const samples = noise.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) {
+      samples[i] = (Math.random() * 2 - 1) * (1 - i / samples.length) ** 3;
+    }
+    const crash = audio.createBufferSource();
+    crash.buffer = noise;
+    const rumble = audio.createBiquadFilter();
+    rumble.type = 'lowpass';
+    rumble.frequency.value = 700;
+    const volume = audio.createGain();
+    volume.gain.value = 0.7;
+    crash.connect(rumble).connect(volume).connect(audio.destination);
+    crash.start();
+  }
+
+  // Makes a moo from scratch, so we don't need a sound file
+  function playMooSound(isSuper) {
+    audio = audio || new AudioContext();
+    audio.resume();
+    const now = audio.currentTime;
+    const end = now + MOO_SECONDS;
+
+    // Super moos are deeper and louder
+    const pitch = isSuper ? 0.65 : 1;
+    const loud  = isSuper ? 0.5 : 0.3;
+
+    // The voice: bigger numbers here make a higher moo
+    const voice = audio.createOscillator();
+    voice.type = 'sawtooth';
+    voice.frequency.setValueAtTime(120 * pitch, now);
+    voice.frequency.linearRampToValueAtTime(165 * pitch, now + 0.4);
+    voice.frequency.linearRampToValueAtTime(105 * pitch, end);
+
+    // The mouth: starts closed (mmm), then opens (ooo)
+    const mouth = audio.createBiquadFilter();
+    mouth.type = 'lowpass';
+    mouth.Q.value = 5;
+    mouth.frequency.setValueAtTime(200, now);
+    mouth.frequency.linearRampToValueAtTime(750, now + 0.45);
+    mouth.frequency.linearRampToValueAtTime(300, end);
+
+    // The volume: fades in, then fades out
+    const volume = audio.createGain();
+    volume.gain.setValueAtTime(0, now);
+    volume.gain.linearRampToValueAtTime(loud, now + 0.15);
+    volume.gain.setValueAtTime(loud, end - 0.5);
+    volume.gain.linearRampToValueAtTime(0, end);
+
+    voice.connect(mouth).connect(volume).connect(audio.destination);
+    voice.start(now);
+    voice.stop(end);
+  }
+
+  // --- Go! Start playing as soon as the page opens ---
+  startGame('field');
+</script>
+</body>
+</html>

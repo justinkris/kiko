@@ -1,0 +1,2424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Cheesyventure</title>
+<style>
+  /* ===== LOOKS: colors, sizes, and where things go ===== */
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #1b1444; color: #fff; height: 100vh; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Arial Black', Arial, sans-serif;
+    user-select: none; -webkit-user-select: none; touch-action: none;
+  }
+
+  /* The game is always a 16:9 box that fits the window */
+  #game { position: relative; width: min(100vw, 177.78vh); aspect-ratio: 16 / 9; overflow: hidden; container-type: size; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  [hidden] { display: none !important; }
+
+  #hud { position: absolute; inset: 0; pointer-events: none; }
+  .box { position: absolute; top: 2cqh; background: rgba(0,0,0,0.55); border-radius: 1.5cqh; padding: 1cqh 1.5cqw; font-size: 3.4cqh; }
+  #score { left: 2cqw; color: #ffd93d; }
+  #sniffer { right: 2cqw; }
+  #arrow { display: inline-block; color: #ffd93d; }
+
+  /* The ring in the middle fills up while you dig */
+  #aim {
+    position: absolute; left: 50%; top: 50%; width: 5cqh; height: 5cqh; border-radius: 50%;
+    transform: translate(-50%, -50%);
+    background: conic-gradient(#ffd93d calc(var(--dig, 0) * 1turn), transparent 0);
+    -webkit-mask: radial-gradient(circle, #000 12%, transparent 14% 56%, #000 58%);
+    mask: radial-gradient(circle, #000 12%, transparent 14% 56%, #000 58%);
+  }
+  #dot { position: absolute; left: 50%; top: 50%; width: 1cqh; height: 1cqh; border-radius: 50%; background: #fff; border: 0.2cqh solid #000; transform: translate(-50%, -50%); }
+
+  #news { position: absolute; top: 25cqh; left: 0; right: 0; text-align: center; font-size: 5cqh; color: #ffd93d; text-shadow: 0.4cqh 0.4cqh 0 #5a2d0c; transition: opacity 0.4s; opacity: 0; }
+
+  #boss { position: absolute; left: 50%; top: 2cqh; width: 38cqw; transform: translateX(-50%); text-align: center; font-size: 3.2cqh; color: #ffd93d; text-shadow: 0 0 0.8cqh #000; }
+  #boss div { height: 2.4cqh; margin-top: 0.5cqh; border: 0.4cqh solid #fff; border-radius: 1.2cqh; background: #3a1010; overflow: hidden; }
+  #boss i { display: block; height: 100%; background: #ff7a1a; }
+  #quest { left: 2cqw; top: 11cqh; font-size: 2.6cqh; max-width: 42cqw; }
+  #swirl { position: absolute; inset: 0; opacity: 0; background: radial-gradient(circle, rgba(255,214,60,0.5), #a020c0 70%); }
+  #ouch { position: absolute; inset: 0; background: #d00020; opacity: 0; transition: opacity 0.4s; }
+  #hand { position: absolute; right: 9cqw; bottom: -5cqh; width: 38cqh; height: 38cqh; image-rendering: pixelated; transform-origin: 80% 100%; scale: -1 1; }
+  #hand.swing { animation: swing 0.25s; }
+  /* The shield waits in your left hand, and moves up when you block */
+  #shield { position: absolute; left: 4cqw; bottom: -20cqh; width: 40cqh; height: 40cqh; image-rendering: pixelated; transition: transform 0.12s; }
+  #shield.up { transform: translate(24cqw, -28cqh) scale(1.25); }
+  @keyframes swing { 50% { transform: translate(9cqh, 4cqh) rotate(35deg); } }
+
+  /* Hearts and hunger: a grey row with a colored row on top that gets shorter */
+  .meter { position: absolute; bottom: 14.5cqh; font-size: 2.9cqh; line-height: 1.3; white-space: nowrap; font-family: Arial, sans-serif; }
+  #health { left: calc(50% - 48cqh); } #food { right: calc(50% - 48cqh); } #armor { left: calc(50% - 48cqh); bottom: 18.3cqh; }
+  .meter i { font-style: normal; display: block; filter: grayscale(1) brightness(0.35); }
+  .meter b { position: absolute; left: 0; top: 0; overflow: hidden; font-weight: normal; }
+
+  #bag { position: absolute; bottom: 2cqh; left: 50%; transform: translateX(-50%); display: flex; gap: 0.8cqh; pointer-events: auto; }
+  #bag button, #things button, #grid button, #worn button, #result {
+    position: relative; width: 10cqh; height: 10cqh; background-color: rgba(0,0,0,0.5); border: 0.8cqh solid rgba(255,255,255,0.4); border-radius: 1.5cqh; cursor: pointer;
+    background-size: contain; background-repeat: no-repeat; background-position: center; image-rendering: pixelated; font-family: inherit; color: #fff; font-size: 3cqh;
+  }
+  #bag button[aria-pressed="true"] { border-color: #ffd93d; transform: translateY(-1cqh); }
+  #bag span, #things span, #result span { position: absolute; right: 0.6cqh; bottom: 0; text-shadow: 0 0 0.6cqh #000, 0 0 0.6cqh #000; }
+  #block-name { position: absolute; bottom: 23cqh; left: 0; right: 0; text-align: center; font-size: 3cqh; text-shadow: 0 0 0.8cqh #000; }
+
+  #jump { position: absolute; right: 3cqw; bottom: 16cqh; width: 18cqh; height: 18cqh; border-radius: 50%; border: 0.7cqh solid #fff; background: rgba(35,134,58,0.75); color: #fff; font: inherit; font-size: 3.6cqh; pointer-events: auto; }
+  #guard { position: absolute; right: 4.5cqw; bottom: 37cqh; width: 13cqh; height: 13cqh; border-radius: 50%; border: 0.6cqh solid #fff; background: rgba(31,111,209,0.75); color: #fff; font: inherit; font-size: 2.3cqh; pointer-events: auto; }
+  #pause { position: absolute; right: 2cqw; top: 11cqh; border: 0.5cqh solid #fff; border-radius: 1.5cqh; background: #1f6fd1; color: #fff; font: inherit; font-size: 3cqh; padding: 1cqh 1.5cqw; pointer-events: auto; }
+
+  #open-bag { position: absolute; right: 2cqw; top: 19cqh; border: 0.5cqh solid #fff; border-radius: 1.5cqh; background: #c65a00; color: #fff; font: inherit; font-size: 3cqh; padding: 1cqh 1.5cqw; pointer-events: auto; }
+
+  /* The bag and crafting screen */
+  #craft { position: absolute; inset: 5cqh 5cqw 15cqh; background: #3a2450; border: 0.7cqh solid #ffd93d; border-radius: 2.5cqh; padding: 2.5cqh 2cqw; display: grid; grid-template: auto auto 1fr auto / 1fr 1.3fr; gap: 1.5cqh 2cqw; }
+  #craft h2 { font-size: 4cqh; color: #ffd93d; }
+  #craft small { font-size: 2.3cqh; color: #fff; display: block; }
+  #things, #recipes { overflow-y: auto; touch-action: pan-y; align-content: start; min-height: 0; }
+  #things { grid-area: 2 / 1 / 4 / 2; }
+  #table { grid-area: 2 / 2; }
+  #recipes { grid-area: 3 / 2 / 5 / 3; }
+  #wearing { grid-area: 4 / 1; }
+  #worn { display: flex; gap: 0.8cqh; margin-top: 0.6cqh; }
+  #worn .ghost { background-blend-mode: luminosity; opacity: 0.4; border-style: dashed; }
+  #things button[aria-pressed="true"] { border-color: #ffd93d; background-color: #7a5a10; }
+  #table { display: flex; align-items: center; gap: 1.5cqw; }
+  #grid { display: grid; gap: 0.6cqh; }
+  #grid button.ghost { background-blend-mode: luminosity; opacity: 0.45; border-style: dashed; }
+  #result { width: 13cqh; height: 13cqh; border-color: #8f7fa8; }
+  #result.ready { border-color: #ffd93d; background-color: #23863a; }
+  #table > b { font-size: 6cqh; color: #ffd93d; }
+  #result-name { font-size: 2.6cqh; flex: 1; }
+  #drag { position: absolute; width: 9cqh; height: 9cqh; transform: translate(-50%, -50%); pointer-events: none; image-rendering: pixelated; z-index: 2; }
+  #things { display: flex; flex-wrap: wrap; gap: 0.8cqh; }
+  #recipes { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8cqh; }
+  #recipes button { display: grid; grid-template-columns: 7cqh 1fr; align-items: center; gap: 0 1cqw; text-align: left; font: inherit; font-size: 2.3cqh; color: #fff; background: #23863a; border: 0.4cqh solid #fff; border-radius: 1.2cqh; padding: 0.6cqh 1cqw; cursor: pointer; }
+  #recipes button.missing { background: #54456a; border-color: #8f7fa8; }
+  #recipes small { font-size: 1.9cqh; }
+  #recipes img { width: 6.5cqh; height: 6.5cqh; image-rendering: pixelated; }
+  #mode { position: absolute; right: 13cqw; top: 1.5cqh; font: inherit; font-size: 3cqh; color: #3a2450; background: #ffd93d; border: 0.4cqh solid #fff; border-radius: 1.2cqh; padding: 0.6cqh 1.2cqw; cursor: pointer; }
+  #close { position: absolute; right: 1.5cqw; top: 1.5cqh; font: inherit; font-size: 3cqh; color: #fff; background: #c1121f; border: 0.4cqh solid #fff; border-radius: 1.2cqh; padding: 0.6cqh 1.2cqw; cursor: pointer; }
+
+  #menu {
+    position: absolute; inset: 0; background: rgba(40,20,70,0.72);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3cqh; text-align: center;
+  }
+  h1 { font-size: 13cqh; line-height: 1.1; color: #ffd93d; text-shadow: 0.7cqh 0.7cqh 0 #c65a00; }
+  #menu p { font-size: 3.4cqh; }
+  #how { display: grid; grid-template-columns: auto auto; gap: 0.8cqh 2cqw; text-align: left; font-size: 2.8cqh; background: rgba(0,0,0,0.45); padding: 2cqh 3cqw; border-radius: 2cqh; }
+  #how b { color: #ffd93d; }
+  #buttons { display: flex; gap: 2cqw; }
+  #buttons button { font: inherit; font-size: 4.2cqh; color: #fff; background: #1f6fd1; cursor: pointer; border: 0.7cqh solid #fff; border-radius: 2.5cqh; padding: 1.3cqh 3cqw; }
+  #buttons button:first-child { background: #23863a; }
+</style>
+</head>
+<body>
+<div id="game">
+  <canvas id="view"></canvas>
+  <div id="hud" hidden>
+    <img id="hand" alt="">
+    <img id="shield" alt="" hidden>
+    <div id="ouch"></div>
+    <div id="swirl"></div>
+    <div id="boss" hidden>The Gouda King<div><i></i></div></div>
+    <div id="quest" class="box"></div>
+    <div id="score" class="box"></div>
+    <div id="sniffer" class="box"><span id="arrow">⬆</span> <span id="smell"></span></div>
+    <div id="aim"></div><div id="dot"></div>
+    <div id="news" role="status"></div>
+    <div id="block-name"></div>
+    <div id="armor" class="meter" hidden><i></i><b></b></div><div id="health" class="meter"><i></i><b></b></div><div id="food" class="meter"><i></i><b></b></div>
+    <div id="bag"></div>
+    <button id="open-bag" hidden>BAG</button>
+    <button id="jump" hidden>JUMP</button>
+    <button id="guard" hidden>SHIELD</button>
+    <button id="pause" hidden>PAUSE</button>
+  </div>
+  <div id="craft" hidden>
+    <div><h2>Your Bag</h2><small>Pick something, then click the grid or a slot below</small></div>
+    <div><h2>Make Things</h2><small id="near"></small></div>
+    <div id="things"></div>
+    <div id="table"><div id="grid"></div><b>➜</b><button id="result"><span></span></button><div id="result-name" role="status"></div></div>
+    <div id="recipes"></div>
+    <div id="wearing"><small id="safety"></small><div id="worn"></div></div>
+    <img id="drag" alt="" hidden>
+    <button id="mode" hidden></button>
+    <button id="close">Close</button>
+  </div>
+  <div id="menu">
+    <h1>The Cheesyventure</h1>
+    <p id="message">Mine, craft, survive the night, and find 10 Golden Cheeses!</p>
+    <div id="how"></div>
+    <div id="buttons"><button id="play">Play</button><button id="fresh">New World</button><button id="monsters"></button></div>
+  </div>
+</div>
+
+<script>
+/* ===== SETTINGS: easy numbers to change ===== */
+const SIZE = 96;          // how wide the world is, in blocks (use a multiple of 16)
+const TALL = 48;          // how tall the world is
+const MILK_LEVEL = 12;    // how high the milk sea is
+const GOLD_TOTAL = 10;    // golden cheeses to find
+const MOUSE_TOTAL = 14;   // how many mice live here
+const WALK = 5, JUMP = 8.6, GRAVITY = 25, REACH = 6;
+const COW_TOTAL = 8;
+const FONDUE_LEVEL = 12;  // how high the hot fondue is in the other world
+const GOUDA_TOTAL = 6;    // Gouda Cheeses hidden in the Fondue World
+const KING_HEALTH = 120;
+const GROW_SECONDS = 60;  // a sapling takes this long to grow, or up to twice as long
+const FIRE_SECONDS = 8;   // about how long a fire burns. On Chili Rock it never goes out
+const PORTAL_SECONDS = 1.8;   // how long you stand in a portal before it takes you
+const TORCH_SAFE = 12;    // no monsters appear if a torch is this close, in blocks
+const MONSTER_LIMIT = 7;  // most monsters at one time
+const DAY_SECONDS = 420;  // one whole day and night
+
+/* ===== BLOCKS ===== */
+// pictures: [top, side, bottom] numbers from the PICTURES list. dig: seconds to dig by hand.
+// tool: which tool digs it faster. level: how good the pickaxe must be. drops: what you get.
+const AIR = 0, CHEDDAR = 1, SWISS = 2, BLUE = 3, CRUMBS = 4, BREAD = 5, BROCCOLI = 6, JELLY = 7, GOLD = 8, RIND = 9, MILK = 10,
+  PLANKS = 11, BENCH = 12, OVEN = 13, TORCH = 14, PEPPER_ORE = 15, SALT_ORE = 16, GEM_ORE = 17, BED = 18, GLASS = 19, BRICKS = 20, DOOR = 21, STAIRS = 29,
+  GOLD_BLOCK = 130, PORTAL = 131, FONDUE = 133, CHILI = 134, LAMP = 135, GOUDA = 136, KING_PORTAL = 137, FIRE = 139, SAPLING = 141;   // GOLD is hidden treasure, GOLD_BLOCK is one you put down. A portal uses 131 or 132
+// Things you can hold but not build with
+const STICK = 30, PEPPER = 31, SALT = 32, GEM = 33, APPLE = 34, GRILLED = 35, CUP = 36, BEEF = 37, STEAK = 38, FLINT = 39, PICK = 40, AXE = 44, SWORD = 48,   // tools and armor use 4 numbers each, one for each kind
+  HELMET = 52, CHEST = 56, LEGS = 60, BOOTS = 64, SHIELD = 68, LIGHTER = 69, KING_LIGHTER = 70, CROWN = 71;
+const BLOCKS = [
+  null,
+  { name: 'Cheddar',       pictures: [0, 1, 2], dig: 0.5, tool: PICK },
+  { name: 'Swiss',         pictures: [2, 2, 2], dig: 0.7, tool: PICK },
+  { name: 'Blue Cheese',   pictures: [3, 3, 3], dig: 2.2, tool: PICK, level: 1 },
+  { name: 'Cracker Crumbs',pictures: [4, 4, 4], dig: 0.4, tool: PICK },
+  { name: 'Breadstick',    pictures: [6, 5, 6], dig: 1.3, tool: AXE },
+  { name: 'Broccoli',      pictures: [7, 7, 7], dig: 0.2, tool: AXE },
+  { name: 'Bouncy Jelly',  pictures: [8, 8, 8], dig: 0.25 },
+  { name: 'Golden Cheese', pictures: [9, 9, 9], dig: 1.2, tool: PICK },
+  { name: 'Rind',          pictures: [10, 10, 10], dig: Infinity },
+  { name: 'Milk',          pictures: [11, 11, 11], dig: Infinity },
+  { name: 'Cracker Planks',pictures: [16, 16, 16], dig: 0.9, tool: AXE },
+  { name: 'Workbench',     pictures: [17, 18, 16], dig: 0.9, tool: AXE },
+  { name: 'Oven',          pictures: [20, 19, 20], dig: 1.5, tool: PICK },
+  { name: 'Chili Torch',   pictures: [26, 26, 26], dig: 0.05 },
+  { name: 'Peppercorn Ore',pictures: [21, 21, 21], dig: 2.5, tool: PICK, level: 1, drops: PEPPER },
+  { name: 'Salt Ore',      pictures: [22, 22, 22], dig: 3.5, tool: PICK, level: 2, drops: SALT },
+  { name: 'Jam Gem Ore',   pictures: [23, 23, 23], dig: 5, tool: PICK, level: 3, drops: GEM },
+  { name: 'Bed',           pictures: [27, 27, 16], dig: 0.4, tool: AXE },
+  { name: 'Sugar Glass',   pictures: [24, 24, 24], dig: 0.3 },
+  { name: 'Blue Bricks',   pictures: [25, 25, 25], dig: 2.2, tool: PICK },
+];
+BLOCKS[GOLD_BLOCK] = { name: 'Golden Cheese', pictures: [9, 9, 9], dig: 1.2, tool: PICK, drops: GOLD };
+BLOCKS[PORTAL] = BLOCKS[PORTAL + 1] = { name: 'Portal', pictures: [34, 34, 34], dig: Infinity };
+BLOCKS[FONDUE] = { name: 'Hot Fondue', pictures: [35, 35, 35], dig: Infinity };
+BLOCKS[CHILI] = { name: 'Chili Rock', pictures: [36, 36, 36], dig: 0.6, tool: PICK };
+BLOCKS[LAMP] = { name: 'Glow Cheese', pictures: [37, 37, 37], dig: 0.5, tool: PICK };
+const isGold = b => b === GOLD || b === GOLD_BLOCK;
+BLOCKS[GOUDA] = { name: 'Gouda Cheese', pictures: [38, 41, 38], dig: 0.8, tool: PICK };
+BLOCKS[KING_PORTAL] = BLOCKS[KING_PORTAL + 1] = { name: 'Gouda Portal', pictures: [40, 40, 40], dig: Infinity };
+BLOCKS[FIRE] = { name: 'Fire', pictures: [42, 42, 42], dig: 0.05 };
+BLOCKS[SAPLING] = { name: 'Breadstick Sapling', pictures: [43, 43, 43], dig: 0.05 };
+const isKingPortal = b => b === KING_PORTAL || b === KING_PORTAL + 1;
+const isPortal = b => b === PORTAL || b === PORTAL + 1 || isKingPortal(b);
+const isTurnedPortal = b => b === PORTAL + 1 || b === KING_PORTAL + 1;
+// A door needs 8 numbers, 21 to 28: add 1 if it goes the other way, 2 if it is open, and 4 for the top half
+const TURNED = 1, OPEN = 2, TOP = 4;
+for (let i = 0; i < 8; i++) BLOCKS[DOOR + i] = ({ name: 'Door', pictures: [32, 32, 32], dig: 0.8, tool: AXE, drops: DOOR });
+// Stairs need 16 numbers: which way the tall side points (0 to 3), add 4 if upside down, and 8 if full of milk
+const STAIR_WAYS = [[STAIRS, 1, 0], [101, -1, 0], [102, 0, 1], [103, 0, -1]];
+const isStairs = b => b === STAIRS || b > 100 && b < 116;
+const stairNumber = n => n ? 100 + n : STAIRS;
+for (let n = 0; n < 16; n++) BLOCKS[stairNumber(n)] = { name: 'Cracker Stairs', pictures: [16, 16, 16], dig: 0.9, tool: AXE, drops: STAIRS };
+// Beds are 2 blocks long, so they need 8 numbers, 120 to 127: which way the head is (0 to 3), and add 4 for the head half
+const isBed = b => b === BED || b > 119 && b < 128;
+for (let n = 0; n < 8; n++) BLOCKS[120 + n] = { name: 'Bed', pictures: [33, 33, 16], dig: 0.4, tool: AXE, drops: BED };
+function bedInfo(b) {
+  const n = b === BED ? 0 : b - 120, [, dx, dz] = STAIR_WAYS[n & 3], head = !!(n & 4);
+  return { dx, dz, head, otherX: head ? -dx : dx, otherZ: head ? -dz : dz };   // other is where the second half is
+}
+function stairInfo(b) {
+  const n = b === STAIRS ? 0 : b - 100, [, dx, dz] = STAIR_WAYS[n & 3];
+  return { dx, dz, upside: !!(n & 4), wet: !!(n & 8) };
+}
+const isDoor = b => b >= DOOR && b < DOOR + 8;
+const isOpenDoor = b => isDoor(b) && !!((b - DOOR) & OPEN);
+
+/* ===== THINGS: food, treasure, and tools ===== */
+const THINGS = {
+  [STICK]: 'Pretzel Stick', [PEPPER]: 'Peppercorn', [SALT]: 'Salt Crystal', [GEM]: 'Jam Gem',
+  [APPLE]: 'Apple', [GRILLED]: 'Grilled Cheese', [CUP]: 'Cup of Milk',
+  [BEEF]: 'Raw Beef', [STEAK]: 'Steak', [FLINT]: 'Flint', [LIGHTER]: 'Flint and Steel', [KING_LIGHTER]: 'Gouda and Steel', [CROWN]: 'Gouda Crown',
+};
+const FOOD = { [APPLE]: 4, [GRILLED]: 10, [CUP]: 6, [BEEF]: 3, [STEAK]: 12 };          // how much each food fills you up (20 is full)
+const TOOL_SPEED = [1, 2.2, 3.5, 5.5, 9];                      // no tool, then each kind
+const SWORD_HIT = [2, 4, 5, 7, 10];
+const KINDS = [['Cracker', PLANKS, '#d9a35c'], ['Blue Cheese', BLUE, '#9fb4c4'], ['Salt', SALT, '#ffffff'], ['Jam Gem', GEM, '#ff3d8b']];
+KINDS.forEach(([name], i) => { THINGS[PICK + i] = name + ' Pickaxe'; THINGS[AXE + i] = name + ' Axe'; THINGS[SWORD + i] = name + ' Sword';
+  THINGS[HELMET + i] = name + ' Helmet'; THINGS[CHEST + i] = name + ' Chestplate'; THINGS[LEGS + i] = name + ' Leggings'; THINGS[BOOTS + i] = name + ' Boots'; });
+THINGS[SHIELD] = 'Shield';
+// How much each piece protects you, for each kind. Each point stops 4% of a monster's hit
+const ARMOR = [[1, 2, 2, 3], [3, 5, 6, 8], [2, 4, 5, 6], [1, 1, 2, 3]];   // helmet, chestplate, leggings, boots
+const wearSlot = id => id === CROWN ? 0 : id >= HELMET && id <= SHIELD ? Math.floor((id - HELMET) / 4) : -1;   // 0 to 3 are armor, 4 is the shield
+const nameOf = id => THINGS[id] || BLOCKS[id].name;
+const isTool = id => id >= PICK && id <= CROWN;   // tools and armor: you only ever need one
+const canBuild = id => !!BLOCKS[id];
+const EVERYTHING = [...BLOCKS.keys()].slice(1, DOOR + 1).concat(STAIRS, SAPLING, CHILI, LAMP, GOUDA, Object.keys(THINGS).map(Number));
+const toolLevel = (tool, id) => id >= tool && id < tool + 4 ? id - tool + 1 : 0;
+
+/* ===== RECIPES: [what you make, how many, the shape, where] =====
+   Each letter in a shape is a thing from LETTERS, and a dot is an empty square.
+   Shapes that fit in 2 by 2 can be made anywhere. */
+const LETTERS = { B: BREAD, P: PLANKS, S: STICK, K: PEPPER, U: BLUE, O: BROCCOLI, C: CHEDDAR, R: CRUMBS, W: SALT, F: BEEF, T: FLINT, G: GOUDA };
+const RECIPES = [
+  [PLANKS, 4, 'B'],
+  [STICK, 4, 'P|P'],
+  [BENCH, 1, 'PP|PP'],
+  [TORCH, 4, 'K|S'],
+  [BRICKS, 4, 'UU|UU'],
+  [OVEN, 1, 'UUU|U.U|UUU', BENCH],
+  [BED, 1, 'OOO|PPP', BENCH],
+  [DOOR, 3, 'PP|PP|PP', BENCH],
+  [STAIRS, 4, 'P..|PP.|PPP', BENCH],
+  [GRILLED, 2, 'C|K|C', OVEN],
+  [STEAK, 1, 'F|K', OVEN],
+  [GLASS, 4, '.R.|RKR|.R.', OVEN],
+  [SHIELD, 1, 'PWP|PPP|.P.', BENCH],
+  [LIGHTER, 1, 'WT'],
+  [KING_LIGHTER, 1, 'GG|GW'],
+].map(([id, count, shape, where]) => addNeeds(id, count, shape, where, LETTERS));
+KINDS.forEach(([, stuff], i) => {
+  const letters = { ...LETTERS, M: stuff };   // M is what the tool is made of
+  RECIPES.push(addNeeds(PICK + i, 1, 'MMM|.S.|.S.', BENCH, letters), addNeeds(AXE + i, 1, 'MM|MS|.S', BENCH, letters), addNeeds(SWORD + i, 1, 'M|M|S', BENCH, letters),
+    addNeeds(HELMET + i, 1, 'MMM|M.M', BENCH, letters), addNeeds(CHEST + i, 1, 'M.M|MMM|MMM', BENCH, letters),
+    addNeeds(LEGS + i, 1, 'MMM|M.M|M.M', BENCH, letters), addNeeds(BOOTS + i, 1, 'M.M|M.M', BENCH, letters));
+});
+// Turns a shape into rows of things, and counts how many of each you need
+function addNeeds(id, count, shape, where, letters) {
+  const rows = shape.split('|').map(row => [...row].map(letter => letters[letter] || 0)), need = {};
+  for (const n of rows.flat()) if (n) need[n] = (need[n] || 0) + 1;
+  return [id, count, need, where, rows];
+}
+
+/* ===== HINTS: shows the first one you have not done yet ===== */
+const HINTS = [
+  [BREAD, 'Hold dig on a breadstick tree trunk'], [PLANKS, 'Open your bag and put a Breadstick in the grid to make planks'], [BENCH, 'Fill the 2 by 2 grid with planks to make a Workbench'],
+  [STICK, 'Make Pretzel Sticks: one plank on top of another'], [PICK, 'Put the Workbench down, stand near it, and make a Pickaxe'], [SWORD, 'Make a Sword before night time'],
+  [BLUE, 'Dig down to find Blue Cheese'], [PEPPER, 'Look in caves for Peppercorn Ore (black dots)'], [TORCH, 'Make Chili Torches to light up the dark'],
+  [BED, 'Make a Bed, and use it to skip the night'], [DOOR, 'Build a house and make a Door to keep monsters out'], [STAIRS, 'Make Stairs, so you can climb without jumping'], [PICK + 1, 'Make a Blue Cheese Pickaxe'], [HELMET + 1, 'Make a Blue Cheese Helmet to stay safer'], [OVEN, 'Make an Oven'], [GRILLED, 'Cook Grilled Cheese near the Oven'],
+  [SALT, 'Dig deeper for Salt Ore (white dots)'], [SHIELD, 'Make a Shield from planks and one Salt Crystal'], [PICK + 2, 'Make a Salt Pickaxe'], [GEM, 'Find Jam Gems at the very bottom'], [PICK + 3, 'Make a Jam Gem Pickaxe'],
+];
+
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const mix = (a, b, t) => a + (b - a) * t;
+
+// Random numbers that come out the same every time for the same seed
+function makeRandom(seed) {
+  return () => {
+    seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/* ===== SAVING ===== */
+const SAVE_NAME = 'the-cheesyventure';
+let save = null;
+try { save = JSON.parse(localStorage.getItem(SAVE_NAME)); } catch {}
+
+let seed, changes, bag, bar, worn, seen, home, found, friends, hasWon, allChanges, portals, place = 0, creative = false, normalBar, peaceful = !!(save && save.peaceful);
+const player = { x: 0, y: 0, z: 0, vy: 0, yaw: 0, tilt: 0, onGround: false, health: 20, food: 20, pushX: 0, pushZ: 0, lift: 0 };
+
+function saveGame() {
+  const data = { seed, changes: allChanges[0], fondue: allChanges[1], arena: allChanges[2], place, portals, goldBag: true, creative, normalBar, bag, bar, worn, seen, home, peaceful, health: player.health, food: player.food, found, friends: mice.filter(m => m.friend).length, hasWon, clock,
+    at: [player.x, player.y, player.z, player.yaw, player.tilt] };
+  try { localStorage.setItem(SAVE_NAME, JSON.stringify(data)); } catch {}
+}
+
+/* ===== THE WORLD ===== */
+const world = new Uint8Array(SIZE * SIZE * TALL);
+const roof = new Int16Array(SIZE * SIZE);   // highest solid block in each column, for shadows
+const spot = (x, y, z) => x + z * SIZE + y * SIZE * SIZE;
+const inside = (x, y, z) => x >= 0 && z >= 0 && y >= 0 && x < SIZE && z < SIZE && y < TALL;
+const getBlock = (x, y, z) => inside(x, y, z) ? world[spot(x, y, z)] : AIR;
+const isSolid = b => b !== AIR && b !== MILK && b !== TORCH && b !== FIRE && b !== SAPLING && b !== FONDUE && !isPortal(b) && !isOpenDoor(b);   // you bump into it
+const isOpaque = b => b === FONDUE || isSolid(b) && b !== GLASS && !isBed(b) && !isDoor(b) && !isStairs(b);             // you cannot see through it
+const canTouch = b => b !== AIR && b !== MILK && b !== FONDUE && !isPortal(b);                           // you can dig it
+const isMilky = b => b === MILK || isStairs(b) && stairInfo(b).wet;
+
+// Stairs bend to join the stairs next to them. Returns which quarters of the tall half are filled
+const QUARTERS = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
+function stairShape(x, y, z, b = getBlock(x, y, z)) {
+  const { dx, dz, upside } = stairInfo(b);
+  const beside = (a, c) => { const n = getBlock(x + a, y, z + c); return isStairs(n) ? stairInfo(n) : null; };
+  const turns = n => n && n.upside === upside && !!n.dx !== !!dx;
+  const canBend = (a, c) => { const n = beside(a, c); return !n || n.dx !== dx || n.dz !== dz || n.upside !== upside; };
+  const behind = beside(dx, dz), front = beside(-dx, -dz);
+  const tall = ([a, c]) => a * dx + c * dz > 0, tallFor = n => ([a, c]) => a * n.dx + c * n.dz > 0;
+  let filled = tall;
+  if (turns(behind) && canBend(-behind.dx, -behind.dz)) filled = q => tall(q) && tallFor(behind)(q);        // outside corner
+  else if (turns(front) && canBend(front.dx, front.dz)) filled = q => tall(q) || tallFor(front)(q);         // inside corner
+  return { upside, quarters: QUARTERS.filter(filled) };
+}
+// The same shape as a list of boxes: [left, bottom, near, right, top, far]
+function stairBoxes(x, y, z, b) {
+  const { upside, quarters } = stairShape(x, y, z, b), low = upside ? 0.5 : 0, high = 0.5 - low;
+  return [[0, low, 0, 1, low + 0.5, 1], ...quarters.map(([a, c]) => [a > 0 ? 0.5 : 0, high, c > 0 ? 0.5 : 0, a > 0 ? 1 : 0.5, high + 0.5, c > 0 ? 1 : 0.5])];
+}
+// Blocks that do not fill their whole space
+const isPart = b => isStairs(b) || isBed(b);
+const partBoxes = (x, y, z, b = getBlock(x, y, z)) => isBed(b) ? [[0, 0, 0, 1, 0.5, 1]] : stairBoxes(x, y, z, b);
+// Light cannot get through a side of the stairs that is completely filled
+function stairSideFull(x, y, z, a, h, c) {
+  const { upside, quarters } = stairShape(x, y, z);
+  if (h) return (h > 0) === upside;
+  return quarters.filter(q => q[0] * a + q[1] * c > 0).length === 2;
+}
+const solidAt = (x, y, z) => {
+  const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z), b = getBlock(X, Y, Z);
+  if (!isPart(b)) return isSolid(b);
+  const a = x - X, h = y - Y, c = z - Z;
+  return partBoxes(X, Y, Z).some(q => a >= q[0] && a < q[3] && h >= q[1] && h < q[4] && c >= q[2] && c < q[5]);
+};
+let golds = [];
+
+function findRoof(x, z) {
+  let y = TALL - 1;
+  while (y > 0 && !isOpaque(world[spot(x, y, z)]) && !isStairs(world[spot(x, y, z)])) y--;
+  roof[x + z * SIZE] = y;
+  return y;
+}
+
+// Smooth bumpy numbers, used to shape hills and caves
+function makeBumps(random) {
+  const table = Array.from({ length: 4096 }, random);
+  return (x, z) => {
+    const X = Math.floor(x), Z = Math.floor(z);
+    const s = t => t * t * (3 - 2 * t), fx = s(x - X), fz = s(z - Z);
+    const at = (a, b) => table[(a & 63) + (b & 63) * 64];
+    return mix(mix(at(X, Z), at(X + 1, Z), fx), mix(at(X, Z + 1), at(X + 1, Z + 1), fx), fz);
+  };
+}
+function shapeCheeseWorld() {
+  const random = makeRandom(seed);
+  const between = (a, b) => a + Math.floor(random() * (b - a + 1));
+  const bump = makeBumps(random);
+
+  world.fill(AIR);
+  const ground = new Int16Array(SIZE * SIZE);
+  for (let z = 0; z < SIZE; z++) for (let x = 0; x < SIZE; x++) {
+    const far = Math.hypot(x - SIZE / 2, z - SIZE / 2) / (SIZE / 2);
+    const island = clamp((1 - far) / 0.4, 0, 1);
+    const hill = bump(x / 17, z / 17) * 0.7 + bump(x / 7 + 30, z / 7 + 30) * 0.3;
+    const h = Math.floor(3 + (4 + hill * 27) * island * (2 - island));
+    ground[x + z * SIZE] = h;
+    for (let y = 0; y < Math.max(h, MILK_LEVEL + 1); y++) {
+      world[spot(x, y, z)] = y === 0 ? RIND : y >= h ? MILK : y < h - 7 ? BLUE
+        : h <= MILK_LEVEL + 2 ? CRUMBS : y === h - 1 ? CHEDDAR : SWISS;
+    }
+  }
+
+  // Swiss cheese holes! Each cave is a wiggly line of round holes
+  for (let cave = 0; cave < 45; cave++) {
+    let x = between(14, SIZE - 15), z = between(14, SIZE - 15), y = between(5, 24);
+    for (let i = 0; i < 6; i++) {
+      const r = 1.8 + random() * 2;
+      for (let a = Math.floor(x - r); a <= x + r; a++) for (let b = Math.floor(y - r); b <= y + r; b++) for (let c = Math.floor(z - r); c <= z + r; c++) {
+        if (b < 1 || !inside(a, b, c) || ground[a + c * SIZE] <= MILK_LEVEL + 2) continue;
+        if (Math.hypot(a - x, b - y, c - z) <= r && isSolid(world[spot(a, b, c)])) world[spot(a, b, c)] = AIR;
+      }
+      x += random() * 8 - 4; z += random() * 8 - 4; y += random() * 5 - 2.5;
+    }
+  }
+
+  const grassy = (x, z) => world[spot(x, findRoof(x, z), z)] === CHEDDAR;
+  // Breadstick trees with broccoli tops
+  for (let i = 0; i < 110; i++) {
+    const x = between(6, SIZE - 7), z = between(6, SIZE - 7);
+    if (!grassy(x, z)) continue;
+    const y = roof[x + z * SIZE] + 1, trunk = between(3, 5);
+    if (y + trunk + 4 >= TALL) continue;
+    for (let a = -2; a <= 2; a++) for (let b = -1; b <= 2; b++) for (let c = -2; c <= 2; c++)
+      if (Math.hypot(a, b * 1.1, c) < 2.5 && getBlock(x + a, y + trunk + b, z + c) === AIR) world[spot(x + a, y + trunk + b, z + c)] = BROCCOLI;
+    for (let b = 0; b < trunk; b++) world[spot(x, y + b, z)] = BREAD;
+  }
+  // Wobbly jelly blobs
+  for (let i = 0; i < 70; i++) {
+    const x = between(6, SIZE - 7), z = between(6, SIZE - 7);
+    if (grassy(x, z)) world[spot(x, roof[x + z * SIZE] + 1, z)] = JELLY;
+  }
+  // Golden cheese: three on top of the ground, the rest in cave walls
+  golds = [];
+  for (let tries = 0; golds.length < GOLD_TOTAL && tries < 200000; tries++) {
+    const x = between(8, SIZE - 9), z = between(8, SIZE - 9);
+    let y;
+    if (golds.length < 3) {
+      if (!grassy(x, z)) continue;
+      y = roof[x + z * SIZE] + 1;
+    } else {
+      y = between(2, 26);
+      const b = world[spot(x, y, z)];
+      if (b !== SWISS && b !== BLUE || y > ground[x + z * SIZE] - 5) continue;
+      const open = [[1,0,0],[-1,0,0],[0,1,0],[0,0,1],[0,0,-1]].some(([a, c, d]) => getBlock(x + a, y + c, z + d) === AIR);
+      if (!open && tries < 100000) continue;
+    }
+    if (golds.some(g => Math.hypot(g[0] - x, g[2] - z) < 9)) continue;
+    world[spot(x, y, z)] = GOLD;
+    golds.push([x, y, z]);
+  }
+
+  // Ore! This uses its own random numbers, so worlds from before ore was added keep their shape
+  const luck = makeRandom(seed ^ 0x0C4EE5E), pick = (a, b) => a + Math.floor(luck() * (b - a + 1));
+  for (const [ore, veins, low, high, size] of [[GEM_ORE, 45, 1, 7, 4], [SALT_ORE, 150, 1, 17, 6], [PEPPER_ORE, 230, 3, 30, 8]]) for (let i = 0; i < veins; i++) {
+    let x = pick(8, SIZE - 9), y = pick(low, high), z = pick(8, SIZE - 9);
+    for (let j = 0; j < size; j++) {
+      const b = getBlock(x, y, z);
+      if (b === SWISS || b === BLUE) world[spot(x, y, z)] = ore;
+      const way = pick(0, 2), go = luck() < 0.5 ? 1 : -1;
+      if (way === 0) x += go; else if (way === 1) y += go; else z += go;
+    }
+  }
+
+}
+
+/* ===== THE FONDUE WORLD: one giant hot cave on the other side of the portal ===== */
+function shapeFondueWorld() {
+  const random = makeRandom(seed ^ 0xF0D0E), pick = (a, b) => a + Math.floor(random() * (b - a + 1));
+  const bump = makeBumps(random);
+  golds = [];
+  for (let z = 0; z < SIZE; z++) for (let x = 0; x < SIZE; x++) {
+    const edge = Math.min(x, z, SIZE - 1 - x, SIZE - 1 - z), wall = clamp((7 - edge) / 5, 0, 1);
+    const hill = bump(x / 13, z / 13) * 0.65 + bump(x / 6 + 20, z / 6 + 20) * 0.35;
+    const floor = 1 + hill * 26 + wall * TALL, top = TALL - 4 - bump(x / 9 + 40, z / 9 + 40) * 13;
+    for (let y = 0; y < TALL; y++)
+      world[spot(x, y, z)] = y === 0 || y === TALL - 1 ? RIND : y < floor || y > top ? CHILI : y <= FONDUE_LEVEL ? FONDUE : AIR;
+  }
+  // Glow Cheese hangs from the roof
+  for (let i = 0; i < 120; i++) {
+    let x = pick(6, SIZE - 7), z = pick(6, SIZE - 7), y = TALL - 2;
+    while (y > 12 && getBlock(x, y, z) !== AIR) y--;
+    if (y < 16) continue;
+    for (let j = 0; j < 7; j++) {
+      if (getBlock(x, y, z) === AIR) world[spot(x, y, z)] = LAMP;
+      const way = pick(0, 3);
+      if (way === 0) y--; else if (way === 1) x += pick(0, 1) * 2 - 1; else if (way === 2) z += pick(0, 1) * 2 - 1;
+    }
+  }
+  // Gouda sits out on the ground, but far apart
+  for (let tries = 0; golds.length < GOUDA_TOTAL && tries < 100000; tries++) {
+    const x = pick(9, SIZE - 10), z = pick(9, SIZE - 10), y = pick(FONDUE_LEVEL + 1, 34);
+    if (getBlock(x, y, z) !== AIR || getBlock(x, y + 1, z) !== AIR || getBlock(x, y - 1, z) !== CHILI || golds.some(g => Math.hypot(g[0] - x, g[2] - z) < 14)) continue;
+    world[spot(x, y, z)] = GOUDA; golds.push([x, y, z]);
+  }
+  // Lots of treasure in the rock
+  for (const [ore, veins, size] of [[GEM_ORE, 150, 4], [SALT_ORE, 170, 5], [PEPPER_ORE, 170, 6]]) for (let i = 0; i < veins; i++) {
+    let x = pick(3, SIZE - 4), y = pick(2, TALL - 4), z = pick(3, SIZE - 4);
+    for (let j = 0; j < size; j++) {
+      if (getBlock(x, y, z) === CHILI) world[spot(x, y, z)] = ore;
+      const way = pick(0, 2), go = pick(0, 1) * 2 - 1;
+      if (way === 0) x += go; else if (way === 1) y += go; else z += go;
+    }
+  }
+}
+
+/* ===== THE ARENA: a big round room where the Gouda King lives ===== */
+const ARENA = { x: SIZE / 2, z: SIZE / 2, floor: 11, wide: 20 };
+function shapeArena() {
+  golds = [];
+  world.fill(RIND);
+  for (let z = 0; z < SIZE; z++) for (let x = 0; x < SIZE; x++) {
+    const far = Math.hypot(x + 0.5 - ARENA.x, z + 0.5 - ARENA.z);
+    if (far > ARENA.wide) continue;
+    world[spot(x, ARENA.floor - 1, z)] = far > ARENA.wide - 2 ? GOUDA : (x >> 1) + (z >> 1) & 1 ? CHEDDAR : BRICKS;
+    for (let y = ARENA.floor; y < ARENA.floor + 17; y++) world[spot(x, y, z)] = AIR;
+    if (far > ARENA.wide - 1.5 && (x + z) % 5 === 0) world[spot(x, ARENA.floor + 5, z)] = LAMP;
+  }
+  // Pillars to hide behind, with a light on top
+  for (const a of [-10, 8]) for (const c of [-10, 8]) for (let i = 0; i < 4; i++) for (let y = 0; y < 5; y++)
+    world[spot(ARENA.x + a + (i & 1), ARENA.floor + y, ARENA.z + c + (i >> 1))] = y === 4 ? LAMP : BRICKS;
+  for (const [a, c] of [[-14, 0], [14, 0]]) world[spot(ARENA.x + a, ARENA.floor, ARENA.z + c)] = JELLY;
+}
+
+function buildWorld() {
+  timers.clear();
+  if (place === 2) shapeArena(); else if (place) shapeFondueWorld(); else shapeCheeseWorld();
+  // Put back everything the player dug or built
+  for (const i in changes) world[i] = changes[i];
+  for (let z = 0; z < SIZE; z++) for (let x = 0; x < SIZE; x++) findRoof(x, z);
+  relight();
+  chunks.forEach(c => c.old = 2);
+}
+
+/* ===== LIGHT: sunshine and torch light spread out from block to block ===== */
+let sun = new Uint8Array(world.length), glow = new Uint8Array(world.length);
+let oldSun = new Uint8Array(world.length), oldGlow = new Uint8Array(world.length);
+let torches = [], fires = [], plants = [];   // where every torch, fire, and sapling is
+const line = new Int32Array(world.length);   // blocks waiting to pass their light on
+function spread(light, count) {
+  const LAYER = SIZE * SIZE;
+  for (let i = 0; i < count; i++) {
+    const here = line[i], next = light[here] - 1, x = here % SIZE, z = Math.floor(here / SIZE) % SIZE;
+    if (next <= 0) continue;
+    const y = Math.floor(here / LAYER), stairs = isStairs(world[here]);
+    const go = (there, a, h, c) => {
+      if (light[there] >= next || isOpaque(world[there])) return;
+      if (stairs && stairSideFull(x, y, z, a, h, c) || isStairs(world[there]) && stairSideFull(x + a, y + h, z + c, -a, -h, -c)) return;
+      light[there] = next; line[count++] = there;
+    };
+    if (x > 0) go(here - 1, -1, 0, 0);
+    if (x < SIZE - 1) go(here + 1, 1, 0, 0);
+    if (z > 0) go(here - SIZE, 0, 0, -1);
+    if (z < SIZE - 1) go(here + SIZE, 0, 0, 1);
+    if (here >= LAYER) go(here - LAYER, 0, -1, 0);
+    if (here < world.length - LAYER) go(here + LAYER, 0, 1, 0);
+  }
+}
+function relight() {
+  [sun, oldSun] = [oldSun, sun]; [glow, oldGlow] = [oldGlow, glow];
+  sun.fill(0); glow.fill(0);
+  let count = 0;
+  for (let z = 0; z < SIZE; z++) for (let x = 0; x < SIZE; x++) {
+    const top = roof[x + z * SIZE];
+    // Only sunny blocks beside something taller need to pass light on
+    const tall = Math.max(x ? roof[x - 1 + z * SIZE] : 0, x < SIZE - 1 ? roof[x + 1 + z * SIZE] : 0, z ? roof[x + (z - 1) * SIZE] : 0, z < SIZE - 1 ? roof[x + (z + 1) * SIZE] : 0);
+    for (let y = top + 1; y < TALL; y++) { sun[spot(x, y, z)] = 15; if (y <= tall || y === top + 1 && isStairs(world[spot(x, top, z)])) line[count++] = spot(x, y, z); }
+  }
+  spread(sun, count);
+  count = 0;
+  torches = []; fires = []; plants = [];
+  for (let i = 0; i < world.length; i++) if (world[i] === SAPLING) plants.push(i);
+  else if (world[i] === TORCH || world[i] === FIRE || world[i] === LAMP || isPortal(world[i]) || world[i] === FONDUE && world[i + SIZE * SIZE] === AIR) {
+    glow[i] = 14; line[count++] = i;
+    if (world[i] === FIRE) fires.push(i);
+    if (world[i] === TORCH) torches.push([i % SIZE + 0.5, Math.floor(i / (SIZE * SIZE)), Math.floor(i / SIZE) % SIZE + 0.5]);
+  }
+  spread(glow, count);
+  // Redraw only the pieces where the light changed
+  for (let i = 0; i < world.length; i++) if (sun[i] !== oldSun[i] || glow[i] !== oldGlow[i]) redrawAround(i % SIZE, Math.floor(i / SIZE) % SIZE, 1);
+}
+const SUN_SHADE = Array.from({ length: 16 }, (_, i) => 0.13 + 0.87 * (i / 15) ** 1.6);
+const GLOW_SHADE = Array.from({ length: 16 }, (_, i) => Math.min(1, (i / 13) ** 1.3));
+function lightAt(x, y, z) {
+  x = Math.floor(x); y = Math.floor(y); z = Math.floor(z);
+  if (!inside(x, y, z)) return [1, 0];
+  return [SUN_SHADE[sun[spot(x, y, z)]], GLOW_SHADE[glow[spot(x, y, z)]]];
+}
+function redrawAround(x, z, hurry) {
+  for (let a = -1; a <= 1; a += 2) for (let c = -1; c <= 1; c += 2) {
+    const cx = (x + a) >> 4, cz = (z + c) >> 4;
+    if (cx < 0 || cz < 0 || cx >= SIZE / 16 || cz >= SIZE / 16) continue;
+    const chunk = chunks[cx + cz * SIZE / 16];
+    if (chunk.old < hurry) chunk.old = hurry;
+  }
+}
+
+function setBlock(x, y, z, b) {
+  world[spot(x, y, z)] = b;
+  changes[spot(x, y, z)] = b;
+  findRoof(x, z);
+  redrawAround(x, z, 2);
+  relight();
+}
+
+/* ===== PICTURES: every block picture is painted here, 16 by 16 dots ===== */
+const PICTURE_COUNT = 44;
+const paint = document.createElement('canvas');
+paint.width = PICTURE_COUNT * 16; paint.height = 16;
+(function paintPictures() {
+  const c = paint.getContext('2d'), random = makeRandom(7);
+  const speckle = (n, r, g, b, amount) => {
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const k = (random() - 0.5) * amount;
+      c.fillStyle = `rgb(${r + k},${g + k},${b + k})`; c.fillRect(n * 16 + x, y, 1, 1);
+    }
+  };
+  const dot = (n, x, y, w, h, color) => { c.fillStyle = color; c.fillRect(n * 16 + x, y, w, h); };
+  const hole = (n, x, y, s) => { dot(n, x + 1, y, s - 2, s, '#d9a93c'); dot(n, x, y + 1, s, s - 2, '#d9a93c'); dot(n, x + 1, y + 1, s - 2, 1, '#b98524'); };
+
+  speckle(0, 250, 160, 40, 34);                                    // 0 grated cheddar top
+  for (let i = 0; i < 26; i++) dot(0, Math.floor(random() * 14), Math.floor(random() * 15), random() < 0.5 ? 3 : 1, random() < 0.5 ? 1 : 2, random() < 0.5 ? '#ffc35c' : '#e8881c');
+  speckle(1, 246, 214, 110, 14); hole(1, 3, 8, 4); hole(1, 10, 11, 4);   // 1 cheddar side
+  for (let x = 0; x < 16; x++) dot(1, x, 0, 1, 3 + Math.floor(random() * 3), random() < 0.5 ? '#fba428' : '#f39a22');
+  speckle(2, 246, 214, 110, 14); hole(2, 2, 2, 5); hole(2, 9, 4, 4); hole(2, 5, 10, 4); hole(2, 11, 11, 3);   // 2 swiss
+  speckle(3, 214, 216, 206, 16);                                   // 3 blue cheese
+  for (let i = 0; i < 6; i++) { let x = random() * 16, y = random() * 16; for (let j = 0; j < 7; j++) { dot(3, clamp(x | 0, 0, 15), clamp(y | 0, 0, 15), 1, 1, random() < 0.5 ? '#5a7fa8' : '#7da0b8'); x += random() * 2.4 - 1.2; y += random() * 2.4 - 1.2; } }
+  speckle(4, 226, 190, 130, 44);                                   // 4 cracker crumbs
+  speckle(5, 196, 128, 62, 22); for (let y = 1; y < 16; y += 5) for (let x = 0; x < 16; x++) dot(5, x, (y + (x >> 2)) % 16, 1, 1, '#8f5426');   // 5 breadstick
+  speckle(6, 240, 214, 160, 20); dot(6, 0, 0, 16, 2, '#b8743a'); dot(6, 0, 14, 16, 2, '#b8743a'); dot(6, 0, 0, 2, 16, '#b8743a'); dot(6, 14, 0, 2, 16, '#b8743a');   // 6 bread inside
+  speckle(7, 62, 140, 52, 46); for (let i = 0; i < 18; i++) dot(7, Math.floor(random() * 15), Math.floor(random() * 15), 2, 2, random() < 0.5 ? '#5fb548' : '#2c6e2a');   // 7 broccoli
+  speckle(8, 226, 60, 120, 12); dot(8, 2, 2, 5, 2, '#ff9cc4'); dot(8, 2, 4, 2, 3, '#ff9cc4'); dot(8, 0, 14, 16, 2, '#b8306c'); dot(8, 14, 0, 2, 16, '#b8306c');   // 8 jelly
+  speckle(9, 255, 214, 20, 18); hole(9, 2, 9, 4); hole(9, 9, 6, 5); dot(9, 3, 2, 1, 5, '#fff'); dot(9, 1, 4, 5, 1, '#fff'); dot(9, 11, 13, 3, 1, '#fff'); dot(9, 12, 12, 1, 3, '#fff');   // 9 golden cheese
+  speckle(10, 150, 40, 40, 30);                                    // 10 rind
+  speckle(11, 250, 248, 238, 6);                                   // 11 milk
+  dot(12, 0, 0, 16, 16, '#a9a3b5');                                // 12 mouse fur
+  dot(13, 0, 0, 16, 16, '#ff9db5');                                // 13 mouse pink
+  dot(14, 0, 0, 16, 16, '#1c1626');                                // 14 mouse eyes
+  dot(15, 0, 0, 16, 16, '#fff6cf');                                // 15 moon
+  const box = (n, color) => { dot(n, 0, 0, 16, 1, color); dot(n, 0, 15, 16, 1, color); dot(n, 0, 0, 1, 16, color); dot(n, 15, 0, 1, 16, color); };
+  const spots = (n, color, shine) => { for (const [x, y] of [[2, 3], [8, 1], [12, 5], [5, 8], [10, 10], [2, 12], [13, 13]]) { dot(n, x, y, 3, 2, color); dot(n, x, y, 1, 1, shine); } };
+  speckle(16, 224, 172, 100, 18); for (let y = 3; y < 16; y += 4) dot(16, 0, y, 16, 1, '#a8702f'); dot(16, 5, 0, 1, 3, '#a8702f'); dot(16, 11, 4, 1, 3, '#a8702f'); dot(16, 3, 8, 1, 3, '#a8702f'); dot(16, 9, 12, 1, 3, '#a8702f');   // 16 planks
+  speckle(17, 206, 146, 80, 14); box(17, '#7a4a1c'); dot(17, 5, 1, 1, 14, '#7a4a1c'); dot(17, 10, 1, 1, 14, '#7a4a1c'); dot(17, 1, 5, 14, 1, '#7a4a1c'); dot(17, 1, 10, 14, 1, '#7a4a1c');   // 17 workbench top
+  speckle(18, 224, 172, 100, 18); box(18, '#7a4a1c'); dot(18, 0, 0, 16, 3, '#7a4a1c'); dot(18, 4, 5, 1, 8, '#5a3512'); dot(18, 2, 5, 5, 2, '#dfe6ee'); dot(18, 10, 5, 3, 8, '#dfe6ee'); dot(18, 10, 11, 3, 3, '#c1121f');   // 18 workbench side
+  speckle(20, 150, 158, 172, 18); box(20, '#5d6678');              // 20 oven side
+  speckle(19, 150, 158, 172, 18); box(19, '#5d6678'); dot(19, 3, 3, 10, 3, '#2b2f3a'); dot(19, 3, 8, 10, 6, '#2b2f3a'); dot(19, 4, 11, 8, 3, '#ff7a1a'); dot(19, 6, 10, 4, 4, '#ffd93d');   // 19 oven front
+  speckle(21, 214, 216, 206, 16); spots(21, '#26222e', '#77707f');  // 21 peppercorn ore
+  speckle(22, 176, 184, 194, 16); spots(22, '#ffffff', '#bfe6ff');  // 22 salt ore
+  speckle(23, 190, 194, 198, 16); spots(23, '#f0186e', '#ffc2da');  // 23 jam gem ore
+  box(24, '#e8f8ff'); dot(24, 3, 6, 1, 1, '#fff'); dot(24, 4, 5, 1, 1, '#fff'); dot(24, 5, 4, 1, 1, '#fff'); dot(24, 6, 3, 1, 1, '#fff'); dot(24, 10, 12, 1, 1, '#fff'); dot(24, 11, 11, 1, 1, '#fff');   // 24 sugar glass
+  speckle(25, 146, 168, 196, 16); for (const y of [3, 7, 11, 15]) dot(25, 0, y, 16, 1, '#e8ecef'); for (const [x, y] of [[7, 0], [15, 0], [3, 4], [11, 4], [7, 8], [15, 8], [3, 12], [11, 12]]) dot(25, x, y, 1, 3, '#e8ecef');   // 25 blue bricks
+  speckle(26, 255, 120, 30, 30); dot(26, 4, 6, 8, 10, '#ffd93d');   // 26 torch flame
+  speckle(27, 214, 40, 60, 14); dot(27, 0, 0, 16, 4, '#fff');       // 27 bed
+  speckle(28, 104, 150, 92, 46); for (let i = 0; i < 14; i++) dot(28, Math.floor(random() * 15), Math.floor(random() * 15), 2, 2, random() < 0.5 ? '#d5e0c8' : '#4d7a48');   // 28 moldy
+  speckle(29, 196, 200, 70, 30); hole(29, 2, 10, 4); hole(29, 10, 11, 4); hole(29, 6, 2, 3);   // 29 stinker
+  speckle(30, 248, 244, 236, 8);                                   // 30 cow white
+  speckle(31, 112, 68, 44, 14);                                    // 31 cow brown
+  speckle(32, 184, 118, 58, 18); box(32, '#7a4a1c'); dot(32, 5, 1, 1, 14, '#8f5a26'); dot(32, 10, 1, 1, 14, '#8f5a26');   // 32 door
+  speckle(33, 204, 38, 52, 20); dot(33, 0, 7, 16, 1, '#a81c30'); dot(33, 0, 15, 16, 1, '#a81c30');   // 33 bed blanket
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {     // 34 portal swirl
+    const swirl = Math.sin(Math.hypot(x - 7.5, y - 7.5) * 1.1 + Math.atan2(y - 7.5, x - 7.5) * 2);
+    dot(34, x, y, 1, 1, swirl > 0.6 ? '#ffd93d' : swirl > 0 ? '#c04be0' : '#7a22b8');
+  }
+  speckle(35, 255, 168, 30, 40); for (let i = 0; i < 14; i++) dot(35, Math.floor(random() * 14), Math.floor(random() * 15), 3, 1, random() < 0.5 ? '#ffe066' : '#ff7a1a');   // 35 hot fondue
+  speckle(36, 128, 40, 34, 40); for (let i = 0; i < 16; i++) dot(36, Math.floor(random() * 15), Math.floor(random() * 15), 2, 1, random() < 0.5 ? '#a8433a' : '#5c1a18');   // 36 chili rock
+  speckle(37, 255, 226, 120, 30); for (let i = 0; i < 12; i++) dot(37, Math.floor(random() * 14), Math.floor(random() * 14), 2, 2, random() < 0.5 ? '#fff8d8' : '#e8a83c');   // 37 glow cheese
+  speckle(38, 206, 44, 30, 18); dot(38, 2, 2, 5, 1, '#ff8a70'); dot(38, 2, 3, 1, 3, '#ff8a70');   // 38 red wax
+  speckle(39, 255, 190, 60, 16);                                   // 39 gouda
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {     // 40 gouda portal swirl
+    const swirl = Math.sin(Math.hypot(x - 7.5, y - 7.5) * 1.1 + Math.atan2(y - 7.5, x - 7.5) * 2);
+    dot(40, x, y, 1, 1, swirl > 0.6 ? '#e23c1e' : swirl > 0 ? '#ffb52e' : '#ff8412');
+  }
+  speckle(41, 206, 44, 30, 18); dot(41, 3, 3, 10, 10, '#ffbe3c'); hole(41, 4, 5, 3); hole(41, 9, 8, 3);   // 41 gouda with a window in the wax
+  for (let x = 0; x < 16; x++) {                                   // 42 fire
+    const tall = [5, 8, 11, 9, 12, 15, 12, 14, 10, 13, 16, 12, 9, 11, 7, 4][x];
+    dot(42, x, 16 - tall, 1, tall, '#ff5a14'); dot(42, x, 16 - Math.floor(tall * 0.7), 1, 16, '#ff9c1a'); dot(42, x, 16 - Math.floor(tall * 0.4), 1, 16, '#ffe45c');
+  }
+  dot(43, 7, 7, 2, 9, '#a8662c');                                  // 43 sapling
+  for (const [x, y, w, h] of [[5, 1, 6, 5], [3, 4, 4, 4], [9, 4, 4, 4], [6, 6, 4, 2]]) dot(43, x, y, w, h, '#3e8c34');
+  for (const [x, y] of [[6, 2], [9, 3], [4, 5], [10, 6], [7, 5]]) dot(43, x, y, 2, 1, '#5fb548');
+})();
+
+/* ===== DRAWING IN 3D ===== */
+const canvas = $('view');
+const gl = canvas.getContext('webgl', { antialias: true });
+if (!gl) { $('message').textContent = 'Sorry, this browser cannot draw 3D games.'; $('play').disabled = true; throw new Error('WebGL is not available'); }
+
+const program = gl.createProgram();
+for (const [type, code] of [[gl.VERTEX_SHADER, `
+  attribute vec3 aPos; attribute vec2 aPic; attribute float aLight; attribute float aGlow;
+  uniform mat4 uCamera; uniform vec3 uEye;
+  varying vec2 vPic; varying float vLight; varying float vGlow; varying float vFar;
+  void main() { vGlow = aGlow; gl_Position = uCamera * vec4(aPos, 1.0); vPic = aPic; vLight = aLight; vFar = distance(aPos, uEye); }`],
+ [gl.FRAGMENT_SHADER, `
+  precision mediump float;
+  uniform sampler2D uPictures; uniform float uDay, uSee, uFogStart, uFogEnd; uniform vec3 uSky;
+  varying vec2 vPic; varying float vLight; varying float vGlow; varying float vFar;
+  void main() {
+    vec4 dots = texture2D(uPictures, vPic);
+    if (dots.a < 0.5) discard;
+    // Light of 2 means the block glows, even at night
+    float light = vLight > 1.5 ? 1.0 : max(vLight * uDay, vGlow);
+    vec3 color = dots.rgb * light;
+    gl_FragColor = vec4(mix(color, uSky, clamp((vFar - uFogStart) / (uFogEnd - uFogStart), 0.0, 1.0)), uSee);
+  }`]]) {
+  const shader = gl.createShader(type);
+  gl.shaderSource(shader, code); gl.compileShader(shader);
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+  gl.attachShader(program, shader);
+}
+['aPos', 'aPic', 'aLight', 'aGlow'].forEach((name, i) => gl.bindAttribLocation(program, i, name));
+gl.linkProgram(program); gl.useProgram(program);
+const uniform = {};
+for (const name of ['uCamera', 'uEye', 'uDay', 'uSee', 'uFogStart', 'uFogEnd', 'uSky']) uniform[name] = gl.getUniformLocation(program, name);
+
+gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, paint);
+for (const f of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, f, gl.NEAREST);
+for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, w, gl.CLAMP_TO_EDGE);
+gl.enable(gl.DEPTH_TEST);
+gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+[0, 1, 2, 3].forEach(i => gl.enableVertexAttribArray(i));
+
+function drawShape(buffer, count, mode = gl.TRIANGLES) {
+  if (!count) return;
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0);
+  gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 28, 12);
+  gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 28, 20);
+  gl.vertexAttribPointer(3, 1, gl.FLOAT, false, 28, 24);
+  gl.drawArrays(mode, 0, count);
+}
+
+// The world is drawn in 16-wide pieces, so digging only redraws a small part
+const chunks = [];
+for (let z = 0; z < SIZE / 16; z++) for (let x = 0; x < SIZE / 16; x++)
+  chunks.push({ x, z, old: 2, solid: gl.createBuffer(), solidCount: 0, milk: gl.createBuffer(), milkCount: 0 });
+
+const picX = (n, u) => (n + 0.005 + u * 0.99) / PICTURE_COUNT;
+const FACES = [];   // direction, then which way is "across" and "up" on the picture
+for (const [axis, across, up] of [[0, 2, 1], [1, 0, 2], [2, 0, 1]]) for (const sign of [1, -1])
+  FACES.push({ axis, across, up, sign, shade: axis === 1 ? (sign > 0 ? 1 : 0.55) : axis === 0 ? 0.8 : 0.68 });
+
+function buildChunk(chunk) {
+  const solid = [], milk = [];
+  const p = [0, 0, 0], n = [0, 0, 0], q = [0, 0, 0];
+  for (let y = 0; y < TALL; y++) for (let z = chunk.z * 16; z < chunk.z * 16 + 16; z++) for (let x = chunk.x * 16; x < chunk.x * 16 + 16; x++) {
+    let b = world[spot(x, y, z)];
+    if (b === AIR) continue;
+    if (isPortal(b)) {
+      // A thin glowing sheet in the middle of the block
+      const flat = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([i, j]) => !isTurnedPortal(b) ? [x + i, y + j, z + 0.5, picX(BLOCKS[b].pictures[0], i), 1 - j, 2, 0] : [x + 0.5, y + j, z + i, picX(BLOCKS[b].pictures[0], i), 1 - j, 2, 0]);
+      for (const k of [0, 1, 2, 0, 2, 3]) milk.push(...flat[k]);
+      continue;
+    }
+    if (b === FIRE || b === SAPLING) {
+      // Two flat pictures crossed like an X
+      const [lit, warm] = b === FIRE ? [2, 0] : lightAt(x, y, z), pic = BLOCKS[b].pictures[0];
+      for (const flip of [0, 1]) {
+        const flat = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([i, j]) => [x + 0.1 + i * 0.8, y + j, z + 0.1 + (flip ? 1 - i : i) * 0.8, picX(pic, i), 1 - j, lit, warm]);
+        for (const k of [0, 1, 2, 0, 2, 3]) solid.push(...flat[k]);
+      }
+      continue;
+    }
+    if (b === TORCH || isBed(b) || isDoor(b) || isStairs(b)) {
+      smallBlock(solid, b, x, y, z);
+      if (!isMilky(b)) continue;
+      b = MILK;   // draw the milk around the stairs too
+    }
+    p[0] = x; p[1] = y; p[2] = z;
+    for (const f of FACES) {
+      n[0] = x; n[1] = y; n[2] = z; n[f.axis] += f.sign;
+      if (n[1] < 0 || n[0] < 0 || n[2] < 0 || n[0] >= SIZE || n[2] >= SIZE) continue;
+      const next = getBlock(n[0], n[1], n[2]);
+      if (b === MILK ? next !== AIR && next !== TORCH && next !== FIRE && next !== SAPLING && !isDoor(next) && (!isStairs(next) || isMilky(next)) : isOpaque(next) || next === GLASS && b === GLASS) continue;
+      const pic = BLOCKS[b].pictures[f.axis !== 1 ? 1 : f.sign > 0 ? 0 : 2];
+      const corners = [];
+      for (const [i, j] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
+        // Corners tucked beside other blocks are darker, and so are places with a roof
+        let blocked = 0, sky = 0, warm = 0;
+        for (let a = 0; a < 2; a++) for (let c = 0; c < 2; c++) {
+          q[0] = n[0]; q[1] = n[1]; q[2] = n[2];
+          if (a) q[f.across] += i ? 1 : -1;
+          if (c) q[f.up] += j ? 1 : -1;
+          if (!inside(q[0], q[1], q[2])) { sky++; continue; }
+          const there = spot(q[0], q[1], q[2]);
+          if (isOpaque(world[there])) blocked++;
+          else { sky += SUN_SHADE[sun[there]]; warm += GLOW_SHADE[glow[there]]; }
+        }
+        const dim = f.shade / (4 - blocked) * (1 - blocked * 0.16);
+        const light = isGold(b) || b === FONDUE || b === LAMP ? 2 : b === MILK ? 1 : dim * sky, warmth = dim * warm;
+        const v = [p[0], p[1], p[2]];
+        if (f.sign > 0) v[f.axis]++;
+        v[f.across] += i; v[f.up] += j;
+        if (b === MILK && v[1] === y + 1 && !isMilky(getBlock(x, y + 1, z))) v[1] -= 0.12;
+        corners.push([v[0], v[1], v[2], picX(pic, i), 1 - j, light, warmth]);
+      }
+      const flip = corners[0][5] + corners[2][5] < corners[1][5] + corners[3][5];
+      const list = b === MILK ? milk : solid;
+      for (const k of flip ? [1, 2, 3, 1, 3, 0] : [0, 1, 2, 0, 2, 3]) list.push(...corners[k]);
+    }
+  }
+  for (const [name, list] of [['solid', solid], ['milk', milk]]) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, chunk[name]);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(list), gl.STATIC_DRAW);
+    chunk[name + 'Count'] = list.length / 7;
+  }
+  chunk.old = 0;
+}
+
+// The milk sea goes on and on past the edge of the world
+const sea = gl.createBuffer(), seaPoints = [];
+{
+  const L = 200, S = SIZE, y = MILK_LEVEL + 0.88;
+  for (const [a, b, c, d] of [[-L, -L, S + L, 0], [-L, S, S + L, S + L], [-L, 0, 0, S], [S, 0, S + L, S]])
+    for (const [x, z] of [[a, b], [c, b], [c, d], [a, b], [c, d], [a, d]]) seaPoints.push(x, y, z, picX(11, 0.5), 0.5, 1, 0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, sea); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(seaPoints), gl.STATIC_DRAW);
+}
+
+// Moving things (mice, crumbs, sun, moon) are made of little boxes, rebuilt every frame
+const movingBuffer = gl.createBuffer();
+function addBox(list, base, offset, size, yaw, pic, light, warm = 0, crop = false) {
+  const s = Math.sin(yaw), c = Math.cos(yaw);
+  const from = a => offset[a] - size[a] / 2 + (a === 1 ? 0 : 0.5);   // where a cropped picture starts
+  for (const f of FACES) {
+    const corners = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([i, j]) => {
+      const v = [...offset];
+      v[f.axis] += f.sign * size[f.axis] / 2;
+      v[f.across] += (i - 0.5) * size[f.across]; v[f.up] += (j - 0.5) * size[f.up];
+      return [base[0] + v[0] * c + v[2] * s, base[1] + v[1], base[2] - v[0] * s + v[2] * c, picX(pic, crop ? from(f.across) + i * size[f.across] : i), 1 - (crop ? from(f.up) + j * size[f.up] : j), light > 1 ? light : light * f.shade, warm * f.shade];
+    });
+    for (const k of [0, 1, 2, 0, 2, 3]) list.push(...corners[k]);
+  }
+}
+// Torches, beds, doors, and stairs are smaller than a whole block
+function smallBlock(list, b, x, y, z) {
+  const base = [x + 0.5, y, z + 0.5];
+  if (b === TORCH) {
+    // With no floor under it, a torch sticks to the wall
+    let lift = 0;
+    if (!isSolid(getBlock(x, y - 1, z))) for (const [a, c] of [[1, 0], [-1, 0], [0, 1], [0, -1]])
+      if (isSolid(getBlock(x + a, y, z + c))) { base[0] += a * 0.4; base[2] += c * 0.4; lift = 0.2; break; }
+    addBox(list, base, [0, 0.25 + lift, 0], [0.12, 0.5, 0.12], 0, 5, 1, 1);
+    addBox(list, base, [0, 0.58 + lift, 0], [0.17, 0.18, 0.17], 0, 26, 2);
+  } else if (isStairs(b)) {
+    const [light, warm] = lightAt(x, y, z);
+    for (const [x0, y0, z0, x1, y1, z1] of stairBoxes(x, y, z))
+      addBox(list, base, [(x0 + x1) / 2 - 0.5, (y0 + y1) / 2, (z0 + z1) / 2 - 0.5], [x1 - x0, y1 - y0, z1 - z0], 0, 16, light, warm, true);
+  } else if (isDoor(b)) {
+    const [light, warm] = lightAt(x, y, z), kind = b - DOOR, open = !!(kind & OPEN);
+    // Shut, it fills the doorway. Open, it swings around against the side
+    const alongX = !!(kind & TURNED) === open, slide = open ? -0.42 : 0;
+    const part = (across, up, wide, high, pic = 32, thick = 0.16) =>
+      addBox(list, base, alongX ? [across, up, slide] : [slide, up, across], alongX ? [wide, high, thick] : [thick, high, wide], 0, pic, light, warm);
+    if (kind & TOP) {
+      // The top half has a window with a cross in it
+      part(0, 0.15, 1, 0.3); part(0, 0.92, 1, 0.16);
+      part(-0.41, 0.57, 0.18, 0.54); part(0.41, 0.57, 0.18, 0.54);
+      part(0, 0.57, 0.08, 0.54, 32, 0.1); part(0, 0.57, 0.64, 0.08, 32, 0.1);
+    } else {
+      part(0, 0.5, 1, 1); part(0.36, 0.86, 0.1, 0.1, 9, 0.28);
+    }
+  } else {
+    // One half of a bed. "along" goes from the middle of the bed out to its end
+    const [light, warm] = lightAt(x, y, z), { dx, dz, head, otherX, otherZ } = bedInfo(b);
+    const part = (along, across, up, long, wide, high, pic) =>
+      addBox(list, base, [-otherX * along + Math.abs(dz) * across, up, -otherZ * along + Math.abs(dx) * across], dx ? [long, high, wide] : [wide, high, long], 0, pic, light, warm);
+    part(0, 0, 0.22, 1, 1, 0.12, 16);
+    for (const side of [-0.42, 0.42]) part(0.42, side, 0.08, 0.16, 0.16, 0.16, 5);
+    if (head) {
+      part(0.2, 0, 0.37, 0.6, 0.98, 0.18, 30);
+      part(0.22, 0, 0.45, 0.4, 0.8, 0.12, 15);
+      part(-0.3, 0, 0.39, 0.4, 1, 0.22, 33);
+    } else part(0, 0, 0.39, 1, 1, 0.22, 33);
+  }
+}
+function drawMoving(list, mode) {
+  gl.bindBuffer(gl.ARRAY_BUFFER, movingBuffer);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(list), gl.DYNAMIC_DRAW);
+  drawShape(movingBuffer, list.length / 7, mode);
+}
+
+function cameraMatrix(eye) {
+  const near = 0.08, far = 330, f = 1 / Math.tan(0.62), wide = canvas.width / canvas.height;
+  const sy = Math.sin(player.yaw), cy = Math.cos(player.yaw), sp = Math.sin(player.tilt), cp = Math.cos(player.tilt);
+  const right = [cy, 0, -sy], up = [sy * sp, cp, cy * sp], back = [sy * cp, -sp, cy * cp];
+  const dot = v => v[0] * eye[0] + v[1] * eye[1] + v[2] * eye[2];
+  const A = (far + near) / (near - far), B = 2 * far * near / (near - far), m = [];
+  for (let i = 0; i < 3; i++) m.push(right[i] * f / wide, up[i] * f, back[i] * A, -back[i]);
+  m.push(-dot(right) * f / wide, -dot(up) * f, -dot(back) * A + B, dot(back));
+  return new Float32Array(m);
+}
+
+/* ===== SOUNDS ===== */
+let audio;
+function beep(from, to, seconds, shape = 'square', loud = 0.06, wait = 0) {
+  if (!audio) return;
+  const t = audio.currentTime + wait, o = audio.createOscillator(), g = audio.createGain();
+  o.type = shape; o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + seconds);
+  g.gain.setValueAtTime(loud, t); g.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+  o.connect(g).connect(audio.destination); o.start(t); o.stop(t + seconds);
+}
+const tune = notes => notes.forEach((n, i) => beep(n, n, 0.25, 'triangle', 0.15, i * 0.12));
+
+/* ===== THE BAG AND MESSAGES ===== */
+let picked = 0, newsTimer;
+
+// Little drawings for things that are not blocks. Each letter is a color, and h is the tool's color
+const COLORS = { s: '#a8662c', k: '#26222e', g: '#77707f', w: '#ffffff', b: '#bfe6ff', p: '#f0186e', l: '#ffc2da', r: '#d62839', d: '#8f1522', n: '#3e8c34', y: '#ffc93c', o: '#c4803e' };
+const DRAWINGS = {
+  [PICK]: '...hhhhh....|....hhhhh...|........shh.|.......s.hh.|......s..hh.|.....s...hh.|....s....h..|...s........|..s.........|.s..........',
+  [AXE]: '.....hhh....|....hhhhh...|....hhhhhs..|....hhhhsh..|.....hhshh..|......s.h...|.....s......|....s.......|...s........|..s.........',
+  [SWORD]: '.........hhh|........hhhh|.......hhhh.|......hhhh..|.s...hhhh...|.ss.hhhh....|..sshhh.....|...ssh......|..s.ss......|.s...ss.....|s...........',
+  [HELMET]: '............|............|..hhhhhhhh..|.hhhhhhhhhh.|.hhhhhhhhhh.|.hhhhhhhhhh.|.hhh....hhh.|.hhh....hhh.|.hh......hh.|............',
+  [CHEST]: '.hhh....hhh.|hhhhh..hhhhh|hhhhhhhhhhhh|hhhhhhhhhhhh|hh.hhhhhh.hh|...hhhhhh...|...hhhhhh...|...hhhhhh...|...hhhhhh...|...hhhhhh...',
+  [LEGS]: '..hhhhhhhh..|..hhhhhhhh..|..hhhhhhhh..|..hhh..hhh..|..hhh..hhh..|..hhh..hhh..|..hhh..hhh..|..hhh..hhh..|..hhh..hhh..|............',
+  [BOOTS]: '............|............|..hhh..hhh..|..hhh..hhh..|..hhh..hhh..|..hhh..hhh..|.hhhh..hhhh.|hhhhh..hhhhh|hhhhh..hhhhh|............',
+  [SHIELD]: '.ssssssssss.|.soooyyooos.|.soooyyooos.|.syyyyyyyys.|.syyywwyyys.|.soooyyooos.|.soooyyooos.|..soooooos..|...soooos...|....ssss....',
+  [KING_LIGHTER]: '............|...gggg.....|..gg..gg....|..gg..rrrr..|..gg.ryyyyr.|..gg.ryyyyr.|..gg.ryyyyr.|..gg..rrrr..|...gggg.....|............',
+  [CROWN]: '............|............|.y...yy...y.|.yy..yy..yy.|.yyy.yy.yyy.|.yyyyyyyyyy.|.yypyyrryypy.|.yyyyyyyyyy.|.oooooooooo.|............',
+  [FLINT]: '............|.....kk.....|....kkgk....|...kkggkk...|..kkkggkkk..|..kkkkgkkk..|..kkkkkkkk..|...kkkkkk...|....kkkk....|............',
+  [LIGHTER]: '............|...gggg.....|..gg..gg....|..gg.........|..gg....kk..|..gg...kkgk.|..gg..kkggk.|..gg..gkkkk.|...gggg.kk..|............',
+  [STICK]: '............|.........ss.|........sws.|.......sss..|......sss...|.....sws....|....sss.....|...sss......|..sws.......|..ss........',
+  [PEPPER]: '............|............|....kkkk....|...kggkkk...|..kggkkkkk..|..kgkkkkkk..|..kkkkkgkk..|..kkkkkkkk..|...kkkkkk...|....kkkk....',
+  [SALT]: '............|.....ww.....|....wwbb....|...wwwbbb...|..wwwwbbbb..|..wwwwbbbb..|..bwwwbbbw..|...bwwbbw...|....bwbw....|.....bw.....',
+  [GEM]: '............|...pppppp...|..plllpppp..|.pllpppppdd.|.plppppppdd.|..ppppppdd..|...ppppdd...|....ppdd....|.....pd.....|............',
+  [APPLE]: '......s.....|.....s.nn...|.....snn....|..rrr.rrrr..|.rrwrrrrrrr.|.rwrrrrrrrr.|.rrrrrrrrrd.|.rrrrrrrrdd.|..rrrrrrdd..|...rrr.dd...',
+  [BEEF]: '............|...rrrrrr...|..rrlrrrrr..|.rrllrrrrrr.|.rrrrrrllrr.|.rrrrrrrrrr.|..rrrlrrrd..|...rrrrrdd..|....ddddd...|............',
+  [STEAK]: '............|...ssssss...|..ssossssss.|.ssoossssss.|.ssssssooss.|.ssssssssss.|..sssosssk..|...ssssskk..|....kkkkk...|............',
+  [GRILLED]: '............|..oooooooo..|.oysysysyyo.|.osysysysyo.|.oysysysyyo.|.osysysysyo.|.yyyyyyyyyy.|.oooooooooo.|..y....yy...|.......y....',
+  [CUP]: '............|..bbbbbbb...|..bwwwwwb...|..bwwwwwbbb.|..bwwwwwb.b.|..bwwwwwb.b.|..bwwwwwbbb.|..bwwwwwb...|..bwwwwwb...|...bbbbb....',
+};
+const BED_ICON = [['#f4f0e6', [0,.6,.25], [.3,.6,.25], [.3,.6,.8], [0,.6,.8]], ['#d62839', [.3,.6,.25], [1,.6,.25], [1,.6,.8], [.3,.6,.8]],
+  ['#f4f0e6', [0,.6,.8], [.3,.6,.8], [.3,.38,.8], [0,.38,.8]], ['#a81c30', [.3,.6,.8], [1,.6,.8], [1,.38,.8], [.3,.38,.8]], ['#8f1522', [1,.6,.25], [1,.6,.8], [1,.38,.8], [1,.38,.25]],
+  ['#b8743a', [0,.38,.8], [1,.38,.8], [1,.2,.8], [0,.2,.8]], ['#8f5426', [1,.38,.25], [1,.38,.8], [1,.2,.8], [1,.2,.25]]];
+const icons = {};
+for (const id of EVERYTHING) {
+  const pic = document.createElement('canvas'), c = pic.getContext('2d');
+  pic.width = pic.height = 48; c.imageSmoothingEnabled = false;
+  if (id === TORCH) { c.fillStyle = '#a8662c'; c.fillRect(21, 20, 6, 24); c.fillStyle = '#ff7a1a'; c.fillRect(19, 10, 10, 11); c.fillStyle = '#ffd93d'; c.fillRect(22, 13, 4, 8); }
+  else if (id === STAIRS || id === BED) {
+    // Each side is a flat shape: a color, then its corners
+    for (const [color, ...corners] of id === BED ? BED_ICON : [['#e0ac64', [0,1,0], [.5,1,0], [.5,1,1], [0,1,1]], ['#8f6430', [.5,1,0], [.5,.5,0], [.5,.5,1], [.5,1,1]], ['#e0ac64', [.5,.5,0], [1,.5,0], [1,.5,1], [.5,.5,1]],
+      ['#8f6430', [1,.5,0], [1,0,0], [1,0,1], [1,.5,1]], ['#b88a4c', [0,1,1], [.5,1,1], [.5,.5,1], [1,.5,1], [1,0,1], [0,0,1]]]) {
+      c.beginPath();
+      for (const [x, y, z] of corners) c.lineTo(24 + 20.8 * (x - z), 3 + 10.4 * (x + z) + 20.8 * (1 - y));
+      c.closePath(); c.fillStyle = color; c.fill(); c.strokeStyle = '#6b4518'; c.lineWidth = 1.5; c.stroke();
+    }
+  }
+  else if (id === DOOR) {
+    for (const [color, ...box] of [['#7a4a1c', 12, 2, 24, 44], ['#b8763a', 14, 4, 20, 40], ['#bfe6ff', 17, 7, 6, 6], ['#bfe6ff', 25, 7, 6, 6], ['#bfe6ff', 17, 15, 6, 6], ['#bfe6ff', 25, 15, 6, 6], ['#8f5a26', 17, 27, 14, 2], ['#8f5a26', 17, 36, 14, 2], ['#ffd93d', 29, 30, 4, 4]]) { c.fillStyle = color; c.fillRect(...box); }
+  }
+  else if (id === SAPLING) c.drawImage(paint, BLOCKS[id].pictures[0] * 16, 0, 16, 16, 0, 0, 48, 48);
+  else if (canBuild(id)) {
+    // A tiny cube: top, left side, right side
+    const [top, side] = BLOCKS[id].pictures;
+    for (const [n, shade, ...shape] of [[top, 0, 1.3, 0.65, -1.3, 0.65, 24, 3], [side, 0.18, 1.3, 0.65, 0, 1.3, 3.2, 13.4], [side, 0.36, 1.3, -0.65, 0, 1.3, 24, 23.8]]) {
+      c.setTransform(...shape); c.drawImage(paint, n * 16, 0, 16, 16, 0, 0, 16, 16);
+      if (id !== GLASS) { c.fillStyle = `rgba(0,0,0,${shade})`; c.fillRect(0, 0, 16, 16); }
+    }
+  } else {
+    const kind = id >= PICK && id < SHIELD ? (id - PICK) % 4 : 0;
+    DRAWINGS[id - kind].split('|').forEach((row, y) => [...row].forEach((letter, x) => {
+      if (letter === '.') return;
+      c.fillStyle = letter === 'h' ? KINDS[kind][2] : COLORS[letter]; c.fillRect(x * 4, y * 4 + 2, 4, 4);
+      if (letter === 'h' && (x + y) % 3 === 0) { c.fillStyle = 'rgba(0,0,0,0.18)'; c.fillRect(x * 4, y * 4 + 2, 4, 4); }
+    }));
+  }
+  icons[id] = pic.toDataURL();
+}
+
+const held = () => bar[picked];
+function give(id, count = 1) {
+  bag[id] += count; seen[id] = 1;
+  if (wearSlot(id) < 0 && !bar.includes(id) && bar.includes(0)) bar[bar.indexOf(0)] = id;
+  showBag();
+}
+function take(id, count = 1, always = false) {
+  if (isCreative() && !always) return;   // things never run out in Creative Mode
+  bag[id] -= count;
+  if (bag[id] <= 0 && bar.includes(id)) bar[bar.indexOf(id)] = 0;
+}
+const iconButton = id => {
+  const button = document.createElement('button');
+  button.tabIndex = -1; button.append(document.createElement('span'));
+  if (id) { button.style.backgroundImage = `url(${icons[id]})`; button.title = nameOf(id); if (!isTool(id) && !isCreative()) button.firstChild.textContent = bag[id]; }
+  return button;
+};
+function showBag() {
+  $('bag').replaceChildren(...bar.map((id, i) => {
+    const button = iconButton(id);
+    button.setAttribute('aria-pressed', i === picked);
+    button.dataset.slot = i;
+    button.onclick = () => { if (inBag && chosen) putInSlot(i); else { picked = i; showBag(); } };
+    return button;
+  }));
+  $('block-name').textContent = held() ? nameOf(held()) : '';
+  $('hand').hidden = !held();
+  if (held()) $('hand').src = icons[held()];
+  $('shield').hidden = !worn[4]; $('shield').src = icons[SHIELD];
+  $('guard').hidden = !worn[4] || !usingTouch;
+  $('score').textContent = place === 1 ? `Gouda Cheese ${golds.filter(g => getBlock(...g) !== GOUDA).length} / ${GOUDA_TOTAL}` : `Golden Cheese ${found} / ${GOLD_TOTAL}`;
+  const hint = HINTS.find(([id]) => !seen[id]);
+  // Once you have every Golden Cheese, the portal is the next big job
+  const portalHint = place === 2 ? (portals[2] ? 'Go home through the portal' : 'Beat the Gouda King! Block, dodge, and hit him')
+    : seen.king ? (seen.creative ? '' : worn[0] !== CROWN ? 'Put on the Gouda Crown to get its power' : usingTouch ? 'Open your bag and turn on Creative Mode' : 'Press C for Creative Mode') : seen.kingPortal ? 'Stand in the Gouda Portal' : seen[KING_LIGHTER] ? 'Light a portal again with your Gouda and Steel'
+    : seen.fondue && bag[GOUDA] >= 3 ? 'Make Gouda and Steel: 3 Gouda and a Salt Crystal' : seen.fondue ? 'Collect 3 Gouda Cheeses in the Fondue World'
+    : found < GOLD_TOTAL ? '' : seen.portal ? 'Stand in the portal' : seen[LIGHTER] ? 'Build a doorway of 10 Golden Cheeses: 2 under, 3 up each side, 2 on top. Light it with Flint and Steel'
+    : seen[FLINT] ? 'Make Flint and Steel: Flint and a Salt Crystal' : 'Dig Cracker Crumbs on the beach to find Flint';
+  $('quest').hidden = !hint && !portalHint && hasWon;
+  $('quest').textContent = portalHint || (hint ? hint[1] : 'Follow the arrow and find every Golden Cheese!');
+}
+for (const [id, picture] of [['health', '❤️'], ['food', '🧀'], ['armor', '🛡️']]) for (const row of $(id).children) row.textContent = picture.repeat(10);
+function showHealth() {
+  for (const id of ['health', 'food']) $(id).lastChild.style.width = Math.ceil(player[id]) * 5 + '%';
+  $('health').hidden = $('food').hidden = isCreative();
+  $('armor').hidden = !armorPoints() || isCreative();
+  $('armor').lastChild.style.width = armorPoints() * 5 + '%';
+}
+
+/* ===== CREATIVE MODE: the power of the Gouda Crown ===== */
+let flying = false, lastJump = 0, digWait = 0;
+const isCreative = () => creative && worn[0] === CROWN;
+function setCreative(on) {
+  if (on && worn[0] !== CROWN) return tell(bag[CROWN] ? 'Put on the Gouda Crown first!' : 'You need the Gouda Crown for that. Beat the Gouda King!');
+  if (on === creative) return;
+  creative = on; flying = false; chosen = 0;
+  if (on) { normalBar = [...bar]; seen.creative = 1; }
+  else {
+    // Go back to only the things you really have
+    bar = normalBar.map(id => bag[id] > 0 ? id : 0);
+    worn = worn.map(id => bag[id] > 0 ? id : 0);
+    normalBar = null;
+  }
+  tune(on ? [523, 659, 784, 1047, 1319] : [784, 523]);
+  tell(on ? `CREATIVE MODE! ${usingTouch ? 'Tap JUMP twice' : 'Press Space twice'} to fly!` : 'Back to normal mode.', 4);
+  showBag(); showHealth(); saveGame();
+  if (inBag) showCraft();
+}
+// Pressing jump twice quickly starts and stops flying
+function tapJump() {
+  const now = performance.now();
+  if (isCreative() && now - lastJump < 320) { flying = !flying; player.vy = 0; lastJump = 0; } else lastJump = now;
+}
+
+/* ===== ARMOR AND SHIELD ===== */
+let blocking = false;
+const armorPoints = () => ARMOR.reduce((sum, points, slot) => sum + (worn[slot] === CROWN ? 4 : worn[slot] ? points[(worn[slot] - HELMET) % 4] : 0), 0);
+// Put something on, or take it off if you are already wearing it
+function wear(id) {
+  const slot = wearSlot(id);
+  worn[slot] = worn[slot] === id ? 0 : id;
+  if (creative && worn[0] !== CROWN) setCreative(false);   // no Crown, no powers
+  if (!worn[4]) blocking = false;
+  beep(420, 260, 0.1, 'triangle', 0.15);
+  showBag(); showHealth();
+}
+function raiseShield() {
+  if (!worn[4]) return tell('Make a Shield first!');
+  blocking = true; digging = false;
+}
+// The shield only works if you are facing the monster
+function shieldStops(from) {
+  if (!blocking) return false;
+  const dx = from.x - player.x, dz = from.z - player.z, far = Math.hypot(dx, dz) || 1;
+  return (-Math.sin(player.yaw) * dx - Math.cos(player.yaw) * dz) / far > 0.3;
+}
+// Right click: hold up the shield if a monster is there or your hand is free, or else use what you are holding
+function useHand() {
+  if (target && (isDoor(getBlock(...target.at)) || isBed(getBlock(...target.at))) || openDoor && isTool(held())) return build();
+  if (worn[4] && !FOOD[held()] && inView(monsters, 8)) return raiseShield();
+  build();
+  if (worn[4] && !inBag && (!held() || isTool(held()) && held() !== LIGHTER && held() !== KING_LIGHTER)) raiseShield();
+}
+function swing() { const hand = $('hand'); hand.classList.remove('swing'); void hand.offsetWidth; hand.classList.add('swing'); }
+
+/* ===== CRAFTING ===== */
+let inBag = false;
+function isNear(b) {
+  const at = [player.x, player.y, player.z].map(Math.floor);
+  for (let y = -3; y <= 3; y++) for (let z = -4; z <= 4; z++) for (let x = -4; x <= 4; x++) if (getBlock(at[0] + x, at[1] + y, at[2] + z) === b) return true;
+  return false;
+}
+function canMake([, , need, where]) {
+  return (!where || isNear(where)) && Object.keys(need).every(id => bag[id] >= need[id]);
+}
+function make(recipe) {
+  if (!canMake(recipe)) return;
+  for (const id in recipe[2]) take(Number(id), recipe[2][id], true);
+  give(recipe[0], recipe[1]);
+  // New armor goes on by itself if you were not wearing any there
+  if (wearSlot(recipe[0]) >= 0 && !worn[wearSlot(recipe[0])]) wear(recipe[0]);
+  beep(500, 900, 0.12, 'triangle', 0.15);
+  // Leave the grid full if there is enough to make another one
+  if (isTool(recipe[0]) || grid.some(id => id && spare(id) < 0)) grid.fill(0);
+  if (chosen && !bag[chosen]) chosen = 0;
+  showCraft(); saveGame();
+}
+
+// The grid is 3 by 3, but away from a Workbench or Oven only the top left 2 by 2 is used.
+// Things in the grid stay in your bag until you make something, so they can never get lost.
+const grid = Array(9).fill(0);
+let hintGrid = Array(9).fill(0), chosen = 0, note = '';
+const gridSize = () => isNear(BENCH) || isNear(OVEN) ? 3 : 2;
+const spare = id => bag[id] - grid.filter(n => n === id).length;
+
+function putInGrid(cell, id) {
+  hintGrid.fill(0); note = '';
+  if (grid[cell] && (grid[cell] === id || !id)) grid[cell] = 0;   // click again to take it out
+  else if (id && spare(id) > 0) grid[cell] = id;
+  else if (id) note = `No more ${nameOf(id)}!`;
+  showCraft();
+}
+function putInSlot(i, id = chosen) {
+  if (wearSlot(id) >= 0) return;   // armor is for wearing, not holding
+  const other = bar.indexOf(id);
+  if (other >= 0) bar[other] = bar[i];
+  bar[i] = id; picked = i; chosen = 0;
+  showBag(); showCraft();
+}
+// Cut the empty edges off the grid, then look for a recipe with the same shape
+function matchGrid() {
+  const cells = [...grid.keys()].filter(i => grid[i]);
+  if (!cells.length) return null;
+  const down = cells.map(i => Math.floor(i / 3)), across = cells.map(i => i % 3);
+  const top = Math.min(...down), left = Math.min(...across), rows = [];
+  for (let y = top; y <= Math.max(...down); y++) rows.push(grid.slice(y * 3 + left, y * 3 + Math.max(...across) + 1));
+  const same = shape => JSON.stringify(shape) === JSON.stringify(rows);
+  // Flint and Steel, and Gouda and Steel, can be made with the things in any squares, like in Minecraft
+  if (cells.length === 2 && grid.includes(SALT) && grid.includes(FLINT)) return RECIPES.find(([id]) => id === LIGHTER);
+  if (cells.length === 4 && grid.includes(SALT) && grid.filter(id => id === GOUDA).length === 3) return RECIPES.find(([id]) => id === KING_LIGHTER);
+  return RECIPES.find(([, , , , shape]) => same(shape) || same(shape.map(row => [...row].reverse()))) || null;
+}
+// Clicking the recipe book fills the grid. If something is missing, it shows the shape as a hint
+function showRecipe(recipe) {
+  const [id, , , where, rows] = recipe, ok = canMake(recipe), size = gridSize();
+  grid.fill(0); hintGrid.fill(0); note = '';
+  if (rows.length > size || rows[0].length > size) note = `${nameOf(id)}: stand near ${where === OVEN ? 'an Oven' : 'a Workbench'} first.`;
+  else {
+    rows.forEach((row, y) => row.forEach((n, x) => (ok ? grid : hintGrid)[y * 3 + x] = n));
+    if (!ok) note = `${nameOf(id)}: you need more things${where && !isNear(where) ? ` and ${where === OVEN ? 'an Oven' : 'a Workbench'}` : ''}.`;
+  }
+  showCraft();
+}
+function takeResult() {
+  const recipe = matchGrid();
+  if (!recipe) return;
+  if (isTool(recipe[0]) && bag[recipe[0]]) note = 'You already have one!';
+  else if (recipe[3] && !isNear(recipe[3])) note = `You need ${recipe[3] === OVEN ? 'an Oven' : 'a Workbench'} nearby.`;
+  else { note = ''; return make(recipe); }
+  showCraft();
+}
+function showCraft() {
+  $('things').replaceChildren(...EVERYTHING.filter(id => (bag[id] > 0 || isCreative() && id !== RIND) && !worn.includes(id)).map(id => {
+    const button = iconButton(id);
+    if (!isTool(id) && !isCreative()) button.firstChild.textContent = spare(id);
+    button.dataset.thing = id;
+    button.setAttribute('aria-pressed', id === chosen);
+    button.onclick = () => { if (wearSlot(id) >= 0) wear(id); else chosen = chosen === id ? 0 : id; showCraft(); };
+    return button;
+  }));
+  $('mode').hidden = worn[0] !== CROWN;
+  $('mode').textContent = `Creative: ${isCreative() ? 'On' : 'Off'}`;
+  $('safety').textContent = `Wearing: ${armorPoints() ? `stops ${armorPoints() * 4}% of monster hits` : 'nothing yet. Click armor to put it on'}`;
+  $('worn').replaceChildren(...worn.map((id, slot) => {
+    const empty = slot === 4 ? SHIELD : HELMET + slot * 4 + 1, button = iconButton(id || empty);
+    button.classList.toggle('ghost', !id);
+    button.dataset.wear = slot;
+    button.title = id ? `${nameOf(id)} (click to take off)` : ['Helmet', 'Chestplate', 'Leggings', 'Boots', 'Shield'][slot];
+    button.setAttribute('aria-label', button.title);
+    button.onclick = () => { if (worn[slot]) { wear(worn[slot]); showCraft(); } };
+    return button;
+  }));
+  const bench = isNear(BENCH), oven = isNear(OVEN), size = gridSize();
+  $('near').textContent = bench || oven ? `Using: ${[bench && 'Workbench', oven && 'Oven'].filter(Boolean).join(' and ')}` : 'Stand near a Workbench for a bigger grid';
+
+  $('grid').style.gridTemplateColumns = `repeat(${size}, auto)`;
+  $('grid').replaceChildren(...[...grid.keys()].filter(i => i % 3 < size && i < size * 3).map(i => {
+    const id = grid[i] || hintGrid[i], button = iconButton(id);
+    button.firstChild.textContent = '';
+    button.classList.toggle('ghost', !grid[i] && !!hintGrid[i]);
+    button.dataset.cell = i;
+    button.setAttribute('aria-label', `Square ${i + 1}${grid[i] ? ', ' + nameOf(id) : ''}`);
+    button.onclick = () => putInGrid(i, chosen);
+    return button;
+  }));
+  const match = matchGrid(), result = $('result');
+  result.classList.toggle('ready', !!match);
+  result.style.backgroundImage = match ? `url(${icons[match[0]]})` : 'none';
+  result.firstChild.textContent = match && match[1] > 1 ? match[1] : '';
+  $('result-name').textContent = note || (match ? `${nameOf(match[0])}! Click it to make it.` : 'Put things in the grid, or pick a recipe below.');
+
+  // The recipe book. Things you can make right now go first, and tools and armor are hidden if yours are as good or better
+  const beaten = id => { for (let i = id; i <= SHIELD && (i === id || i % 4); i++) if (bag[i]) return true; return false; };
+  const list = RECIPES.filter(([id]) => !isTool(id) || !bag[id] && !beaten(id)).map(recipe => [recipe, canMake(recipe)]).sort((a, b) => b[1] - a[1]);
+  const scroll = $('recipes').scrollTop;
+  $('recipes').replaceChildren(...list.map(([recipe, ok]) => {
+    const [id, count, need, where] = recipe, button = document.createElement('button'), img = document.createElement('img'), text = document.createElement('div'), small = document.createElement('small');
+    img.src = icons[id]; img.alt = '';
+    small.textContent = Object.keys(need).map(n => `${nameOf(n)} ${Math.min(bag[n], need[n])}/${need[n]}`).join(', ') + (where && !isNear(where) ? ` (needs ${nameOf(where)})` : '');
+    text.append(nameOf(id) + (count > 1 ? ` x${count}` : ''), small);
+    button.append(img, text); button.classList.toggle('missing', !ok); button.onclick = () => showRecipe(recipe);
+    return button;
+  }));
+  $('recipes').scrollTop = scroll;
+}
+$('result').onclick = takeResult;
+
+// You can also drag things from your bag into the grid or onto a slot
+let dragId = 0;
+$('things').addEventListener('pointerdown', e => {
+  const button = e.target.closest('[data-thing]');
+  if (button) { dragId = Number(button.dataset.thing); e.preventDefault(); }
+});
+addEventListener('pointermove', e => {
+  if (!dragId || !inBag) return;
+  const pic = $('drag'), box = $('craft').getBoundingClientRect();
+  if (pic.hidden) { pic.src = icons[dragId]; pic.hidden = false; }
+  pic.style.left = e.clientX - box.left + 'px'; pic.style.top = e.clientY - box.top + 'px';
+});
+addEventListener('pointerup', e => {
+  const id = dragId; dragId = 0; $('drag').hidden = true;
+  if (!id || !inBag) return;
+  const under = document.elementFromPoint(e.clientX, e.clientY), cell = under && under.closest('[data-cell]'), slot = under && under.closest('[data-slot]');
+  if (cell) { grid[cell.dataset.cell] = 0; putInGrid(Number(cell.dataset.cell), id); }
+  else if (slot) putInSlot(Number(slot.dataset.slot), id);
+  else if (under && under.closest('[data-wear]') && wearSlot(id) >= 0 && !worn.includes(id)) { wear(id); showCraft(); }
+});
+addEventListener('pointercancel', () => { dragId = 0; $('drag').hidden = true; });
+function openBag() {
+  if (!playing || inBag) return;
+  inBag = true; digging = dragging = jumpHeld = blocking = false; stick.x = stick.y = 0;
+  for (const k in keys) keys[k] = false;
+  if (locked()) document.exitPointerLock();
+  grid.fill(0); hintGrid.fill(0); chosen = 0; note = '';
+  $('craft').hidden = false; showCraft();
+  $('recipes').scrollTop = 0;
+}
+function closeBag() {
+  if (!inBag) return;
+  inBag = false; dragId = 0; $('drag').hidden = true; $('craft').hidden = true; grabMouse();
+}
+$('open-bag').onclick = openBag;
+$('close').onclick = closeBag;
+$('mode').onclick = () => setCreative(!creative);
+
+function tell(text, seconds = 2.5) {
+  $('news').textContent = text; $('news').style.opacity = 1;
+  clearTimeout(newsTimer); newsTimer = setTimeout(() => $('news').style.opacity = 0, seconds * 1000);
+}
+
+/* ===== MICE AND COWS ===== */
+let mice = [];
+function makeMice() {
+  mice = [];
+  for (let tries = 0; mice.length < (place ? friends : MOUSE_TOTAL) && tries < 5000; tries++) {
+    const x = 8 + Math.random() * (SIZE - 16), z = 8 + Math.random() * (SIZE - 16), y = roof[Math.floor(x) + Math.floor(z) * SIZE];
+    if (y <= MILK_LEVEL) continue;
+    const friend = mice.length < friends;
+    mice.push(friend ? { x: player.x, y: player.y, z: player.z, vy: 0, yaw: 0, think: 0, going: false, rest: 0, friend }
+                     : { x, y: y + 1, z, vy: 0, yaw: Math.random() * 6, think: 0, going: true, rest: 0, friend });
+  }
+  for (let tries = 0; !place && mice.length < MOUSE_TOTAL + COW_TOTAL && tries < 5000; tries++) {
+    const x = 10 + Math.random() * (SIZE - 20), z = 10 + Math.random() * (SIZE - 20), y = roof[Math.floor(x) + Math.floor(z) * SIZE];
+    if (getBlock(Math.floor(x), y, Math.floor(z)) === CHEDDAR) mice.push({ kind: 'cow', x, y: y + 1, z, vy: 0, yaw: Math.random() * 6, think: 0, going: true, rest: 0 });
+  }
+}
+// When there are fewer animals than usual, a new one wanders in from far away
+let sinceAnimal = 0;
+function bringAnimals(dt) {
+  if (place || (sinceAnimal += dt) < 40) return;
+  sinceAnimal = 0;
+  const cows = mice.filter(m => m.kind === 'cow').length, needMouse = mice.length - cows < MOUSE_TOTAL;
+  if (!needMouse && cows >= COW_TOTAL) return;
+  for (let tries = 0; tries < 200; tries++) {
+    const x = 10 + Math.random() * (SIZE - 20), z = 10 + Math.random() * (SIZE - 20), y = roof[Math.floor(x) + Math.floor(z) * SIZE];
+    if (Math.hypot(x - player.x, z - player.z) < 20 || getBlock(Math.floor(x), y, Math.floor(z)) !== CHEDDAR) continue;
+    const cow = cows < COW_TOTAL && (!needMouse || Math.random() < 0.5);
+    mice.push({ kind: cow ? 'cow' : undefined, x, y: y + 1, z, vy: 0, yaw: Math.random() * 6, think: 0, going: true, rest: 0, friend: false });
+    return;
+  }
+}
+function moveMouse(m, dt) {
+  const dx = player.x - m.x, dz = player.z - m.z, far = Math.hypot(dx, dz);
+  m.rest -= dt; m.think -= dt;
+  m.scared = Math.max(0, (m.scared || 0) - dt);
+  const king = m.kind === 'king', tall = !!m.health, hunting = king || tall && !isCreative() && far < 18 && Math.abs(player.y - m.y) < 9;
+  if (m.pushed > 0) {
+    // Just got hit: slide backwards
+    m.pushed -= dt;
+    const bx = m.x - dx / (far || 1) * 6 * dt, bz = m.z - dz / (far || 1) * 6 * dt;
+    if (!king && !solidAt(bx, m.y + 0.1, bz)) { m.x = clamp(bx, 1, SIZE - 1); m.z = clamp(bz, 1, SIZE - 1); }
+  }
+  if (hunting) {
+    m.going = far > (king ? 1.8 : 0.9) && !(m.fuse > 0) && (king || !(m.pushed > 0));
+    if (m.think <= 0) m.yaw = Math.atan2(-dx, -dz);
+  } else if (m.scared) {
+    // Run away from you, with a wiggle
+    m.going = true;
+    if (m.think <= 0) { m.yaw = Math.atan2(dx, dz) + Math.random() * 1.6 - 0.8; m.think = 0.5; }
+  } else if (m.friend) {
+    // Friends run after you, and catch up if they get lost
+    if (far > 22 || Math.abs(player.y - m.y) > 12) { m.x = player.x; m.y = player.y; m.z = player.z; m.vy = 0; }
+    m.going = far > 2.5 + mice.indexOf(m) * 0.35;
+    if (m.going && m.think <= 0) m.yaw = Math.atan2(-dx, -dz);
+  } else if (m.think <= 0) {
+    m.think = 1 + Math.random() * 3; m.going = Math.random() < 0.65; m.yaw += Math.random() * 3 - 1.5;
+  }
+  const onGround = solidAt(m.x, m.y - 0.05, m.z);
+  if (m.going) {
+    const speed = m.scared ? 3.6 : m.friend ? 4.4 : king ? (m.angry ? 3.8 : 2.9) : hunting ? 2.9 : m.kind === 'cow' ? 1 : 1.6, sx = -Math.sin(m.yaw), sz = -Math.cos(m.yaw);
+    const nx = clamp(m.x + sx * speed * dt, 1, SIZE - 1), nz = clamp(m.z + sz * speed * dt, 1, SIZE - 1);
+    const lookX = nx + sx * 0.35, lookZ = nz + sz * 0.35;
+    const turn = () => { m.yaw += 1.5 + Math.random() * 2; m.think = 0.7; };
+    const half = onGround && solidAt(lookX, m.y + 0.1, lookZ) && [0.6, ...(tall ? [1.1, 1.6, 2.1] : [])].every(h => !solidAt(lookX, m.y + h, lookZ) && !solidAt(m.x, m.y + h, m.z));
+    if (half) {
+      m.x = nx; m.z = nz;
+      if (solidAt(nx, m.y + 0.1, nz)) m.y += 0.5;
+    } else if (solidAt(lookX, m.y + 0.1, lookZ) || tall && solidAt(lookX, m.y + 1.1, lookZ)) {
+      if (!solidAt(lookX, m.y + 1.1, lookZ) && !solidAt(m.x, m.y + (tall ? 2.1 : 1.1), m.z) && !(tall && solidAt(lookX, m.y + 2.1, lookZ))) { if (onGround) m.vy = 7.5; }
+      else if (onGround) turn();
+    } else if (!m.friend && !hunting && !solidAt(lookX, m.y - 0.5, lookZ) && !solidAt(lookX, m.y - 1.5, lookZ)) { if (onGround) turn(); else { m.x = nx; m.z = nz; } }
+    else { m.x = nx; m.z = nz; }
+  }
+  const swim = getBlock(Math.floor(m.x), Math.floor(m.y + 0.2), Math.floor(m.z)), milky = isMilky(swim) || swim === FONDUE;
+  m.vy = milky ? 2 : Math.max(m.vy - GRAVITY * dt, -20);
+  const ny = m.y + m.vy * dt;
+  if (m.vy < 0 && solidAt(m.x, ny, m.z)) { m.y = Math.floor(ny * 2) / 2 + 0.5; if (solidAt(m.x, m.y + 0.01, m.z)) m.y += 0.5; m.vy = 0; }
+  else if (m.vy > 0 && solidAt(m.x, ny + 0.5, m.z)) m.vy = 0;
+  else m.y = Math.max(ny, 1);
+}
+function drawMouse(list, m) {
+  const at = [m.x, m.y, m.z], wiggle = m.going ? Math.sin(performance.now() / 60) * 0.06 : 0;
+  const [lit, warm] = lightAt(m.x, m.y + 0.5, m.z);
+  const box = (offset, size, pic) => addBox(list, at, offset, size, m.yaw, m.pushed > 0 ? 8 : pic, lit, warm);
+  if (m.kind === 'cow') {
+    box([0, 0.8, 0.1], [0.7, 0.6, 1.1], 30);
+    box([0.1, 0.86, 0.25], [0.74, 0.44, 0.4], 31);
+    box([0, 1.08, -0.6], [0.44, 0.44, 0.4], 31);
+    box([0, 0.97, -0.82], [0.36, 0.2, 0.08], 13);
+    for (const s of [-1, 1]) {
+      box([s * 0.15, 1.16, -0.81], [0.08, 0.1, 0.03], 14);
+      box([s * 0.27, 1.26, -0.55], [0.14, 0.1, 0.08], 30);
+      box([s * 0.24, 0.25, -0.3 + s * wiggle * 2], [0.18, 0.5, 0.18], 30);
+      box([s * 0.24, 0.25, 0.5 - s * wiggle * 2], [0.18, 0.5, 0.18], 30);
+    }
+    return;
+  }
+  box([0, 0.28, 0.05], [0.4, 0.36, 0.6], 12);
+  box([0, 0.42, -0.38], [0.34, 0.32, 0.32], 12);
+  box([0, 0.36, -0.57], [0.1, 0.1, 0.08], 13);
+  for (const s of [-1, 1]) {
+    box([s * 0.18, 0.66, -0.32], [0.2, 0.22, 0.06], 12);
+    box([s * 0.18, 0.66, -0.36], [0.12, 0.14, 0.03], 13);
+    box([s * 0.1, 0.48, -0.55], [0.06, 0.08, 0.03], 14);
+    box([s * 0.13, 0.06, -0.12 + s * wiggle], [0.1, 0.12, 0.14], 13);
+    box([s * 0.13, 0.06, 0.24 - s * wiggle], [0.1, 0.12, 0.14], 13);
+  }
+  box([wiggle, 0.3, 0.58], [0.06, 0.06, 0.5], 13);
+  if (m.friend) box([0, 0.27, -0.2], [0.44, 0.1, 0.08], 8);   // friends wear a jelly-red collar
+}
+function petMouse(m) {
+  if (m.rest > 0) return m.kind === 'cow' ? tell('Moo! Come back later for more milk.') : undefined;
+  swing();
+  if (m.kind === 'cow') {
+    m.rest = 45; beep(190, 120, 0.7, 'sawtooth', 0.07);
+    give(CUP); return tell('Moo! You got a Cup of Milk.');
+  }
+  m.rest = 8;
+  beep(1400, 2400, 0.12, 'sine', 0.12); beep(1700, 2800, 0.12, 'sine', 0.12, 0.14);
+  crumbs(m.x, m.y + 0.8, m.z, 13, 8);
+  if (m.friend) return tell('Squeak! Your friend is happy.');
+  const [gift, count] = [[APPLE, 2], [BREAD, 3], [PEPPER, 3], [JELLY, 2]][Math.floor(Math.random() * 4)];
+  m.friend = true;
+  give(gift, count);
+  tell(`New mouse friend! It gave you ${count} ${nameOf(gift)}!`);
+}
+
+/* ===== MONSTERS: Moldies chase you, and Stinkers go BOOM ===== */
+let monsters = [], sinceSpawn = 0, wheels = [];
+const isNight = () => clock > 0.53 && clock < 0.97;
+const nearTorch = (x, y, z) => torches.some(t => Math.hypot(t[0] - x, t[1] - y, t[2] - z) <= TORCH_SAFE);
+function addMonster() {
+  if (place === 2 || nearTorch(player.x, player.y, player.z)) return;   // torches near you keep you safe
+  for (let tries = 0; tries < 40; tries++) {
+    const angle = Math.random() * 7, far = 13 + Math.random() * 14;
+    const x = Math.floor(player.x + Math.sin(angle) * far), z = Math.floor(player.z + Math.cos(angle) * far);
+    // At night they come out on top of the ground, unless you are down in a cave
+    const outside = isNight() && underSky(player);
+    let y = outside && inside(x, 0, z) ? roof[x + z * SIZE] + 1 : Math.floor(player.y + Math.random() * 16 - 6);
+    if (!inside(x, y, z) || x < 2 || z < 2 || x > SIZE - 3 || z > SIZE - 3 || y < 1) continue;
+    while (y > 1 && !isSolid(getBlock(x, y - 1, z))) y--;
+    if (getBlock(x, y, z) !== AIR || getBlock(x, y + 1, z) !== AIR) continue;
+    if (Math.abs(y - player.y) > 8) continue;   // too high or low to ever reach you
+    if (nearTorch(x, y, z)) continue;
+    // Monsters only appear in the dark
+    const here = spot(x, y, z);
+    if (glow[here] > 3 || !isNight() && sun[here] > 3) continue;
+    monsters.push({ kind: Math.random() < 0.7 ? 'moldy' : 'stinker', health: 12, x: x + 0.5, y, z: z + 0.5, vy: 0, yaw: 0, think: 0, going: true, rest: 0, fuse: 0, pushed: 0, melt: 0 });
+    return;
+  }
+}
+// Is there nothing solid between the monster and you?
+function canReach(m) {
+  for (let i = 1; i < 12; i++) if (solidAt(mix(m.x, player.x, i / 12), mix(m.y + 1.2, player.y + 1.2, i / 12), mix(m.z, player.z, i / 12))) return false;
+  return true;
+}
+// Is it out in the open, and not down in a cave?
+const underSky = m => lightAt(m.x, m.y + 1, m.z)[0] > 0.3;
+let wasNight = false;
+function moveMonsters(dt) {
+  if (isNight() !== wasNight) {
+    wasNight = isNight();
+    if (wasNight && !peaceful && !place) tell(nearTorch(player.x, player.y, player.z) ? 'It is night. Your torches stop new monsters from coming.' : 'It is night. Monsters are coming!', 4);
+  }
+  if (peaceful) monsters = monsters.filter(m => m.kind === 'king');
+  if (!peaceful && (sinceSpawn += dt) > 3) { sinceSpawn = 0; 
+    // Cave monsters and outside monsters are counted apart, so full caves never stop the ones at night
+    const outside = underSky(player), samePlace = monsters.filter(m => underSky(m) === outside).length;
+    if (outside && !isNight() ? monsters.length < 3 : samePlace < MONSTER_LIMIT) addMonster();
+  }
+  for (const m of monsters) {
+    const far = Math.hypot(player.x - m.x, player.z - m.z), high = Math.abs(player.y - m.y);
+    if (m.kind === 'king') { kingTurn(m, dt, far, high); continue; }
+    // Monsters that cannot get to you go away, which makes room for new ones
+    m.lost = far > 28 || high > 9 ? (m.lost || 0) + dt : 0;
+    if (far > 45 || m.lost > 8) m.health = 0;
+    // Sunshine melts them
+    if (!isNight() && sun[spot(Math.floor(m.x), clamp(Math.floor(m.y), 0, TALL - 1), Math.floor(m.z))] > 12) {
+      if (Math.random() < 0.2) crumbs(m.x, m.y + 1, m.z, 26, 1);
+      if ((m.melt += dt) > 3) { m.health = 0; crumbs(m.x, m.y + 1, m.z, 15, 12); }
+    }
+    if (m.kind === 'moldy') {
+      if (!isCreative() && far < 1.2 && high < 1.6 && m.rest <= 0 && canReach(m)) { m.rest = 1; hurt(3, 'A Moldy got you!', m); }
+    } else if (!isCreative() && (far < 2.3 && high < 2 && canReach(m) || m.fuse > 0 && far < 4)) {
+      if (!m.fuse) beep(200, 900, 1.3, 'sawtooth', 0.05);
+      if ((m.fuse += dt) > 1.4) {
+        m.health = 0;
+        crumbs(m.x, m.y + 1, m.z, 29, 50, 11); beep(120, 30, 0.6, 'sawtooth', 0.2);
+        if (far < 4 && canReach(m)) hurt(Math.round(11 - far * 2), 'A Stinker went BOOM!', m);
+      }
+    } else m.fuse = 0;
+  }
+  monsters = monsters.filter(m => m.health > 0);
+  moveWheels(dt);
+}
+
+/* ===== THE GOUDA KING ===== */
+const kingNow = () => monsters.find(m => m.kind === 'king');
+function startFight() {
+  wheels = [];
+  monsters = [{ kind: 'king', health: KING_HEALTH, x: ARENA.x, y: ARENA.floor, z: ARENA.z - 9, vy: 0, yaw: Math.PI, think: 0, going: true, rest: 2, fuse: 0, pushed: 0, melt: 0, next: 4, move: 0, air: 0, angry: false }];
+  beep(90, 45, 1.2, 'sawtooth', 0.2); tune([131, 131, 156, 131, 196]);
+  tell('I AM THE GOUDA KING! WHO WOKE ME UP?', 4);
+}
+function kingTurn(m, dt, far, high) {
+  if (m.air > 0) {
+    // In the middle of a big jump. When he lands, the ground shakes
+    m.air += dt;
+    if (m.air > 0.3 && m.vy <= 0 && solidAt(m.x, m.y - 0.05, m.z)) {
+      m.air = 0; m.rest = 1;
+      beep(80, 30, 0.6, 'sawtooth', 0.25);
+      for (let i = 0; i < 36; i++) crumbs(m.x + Math.sin(i / 5.7) * 3.5, m.y + 0.3, m.z + Math.cos(i / 5.7) * 3.5, 39, 1, 5);
+      if (far < 6 && player.y - m.y < 0.6 && canReach(m)) hurt(6, 'The Gouda King squashed you!', m);
+    }
+    return;
+  }
+  if (far < 2.4 && high < 3 && m.rest <= 0 && canReach(m)) { m.rest = 1.3; hurt(5, 'The Gouda King got you!', m); }
+  if (!m.angry && m.health < KING_HEALTH / 2) {
+    m.angry = true;
+    tell('NOW I AM A MAD KING! GUARDS!', 4); beep(110, 50, 1, 'sawtooth', 0.2);
+    if (!peaceful) for (const s of [-1, 1]) monsters.push({ kind: 'moldy', health: 12, x: ARENA.x + s * 13, y: ARENA.floor, z: ARENA.z - 6, vy: 0, yaw: 0, think: 0, going: true, rest: 1, fuse: 0, pushed: 0, melt: 0 });
+  }
+  if ((m.next -= dt) > 0) return;
+  m.next = m.angry ? 2.6 : 3.8;
+  if (m.move++ % 3 === 2) { m.air = 0.01; m.vy = 12; beep(150, 500, 0.4, 'sawtooth', 0.12); tell('Jump when he lands!', 1.5); return; }
+  // Roll cheese wheels at you: one, or three when he is mad
+  for (const turn of m.angry ? [-0.3, 0, 0.3] : [0]) {
+    const angle = Math.atan2(player.x - m.x, player.z - m.z) + turn, time = Math.max(0.4, far / 11);
+    wheels.push({ x: m.x + Math.sin(angle) * 1.5, y: m.y + 1.6, z: m.z + Math.cos(angle) * 1.5, vx: Math.sin(angle) * 11, vz: Math.cos(angle) * 11, vy: (player.y + 0.8 - m.y - 1.6) / time + 5 * time, life: 3.5 });
+  }
+  beep(300, 140, 0.3, 'triangle', 0.2);
+}
+function moveWheels(dt) {
+  for (const w of wheels) {
+    w.life -= dt; w.vy -= 10 * dt;
+    w.x += w.vx * dt; w.z += w.vz * dt;
+    if (w.vy < 0 && solidAt(w.x, w.y + w.vy * dt - 0.4, w.z)) w.vy *= -0.5; else w.y += w.vy * dt;
+    if (solidAt(w.x, w.y, w.z)) w.life = 0;
+    if (w.life > 0 && Math.hypot(w.x - player.x, w.z - player.z) < 0.8 && w.y > player.y - 0.4 && w.y < player.y + 2) { w.life = 0; hurt(4, 'A cheese wheel hit you!', w); }
+    if (w.life <= 0) crumbs(w.x, w.y, w.z, 39, 8);
+  }
+  wheels = wheels.filter(w => w.life > 0);
+}
+function beatKing(m) {
+  seen.king = 1; wheels = [];
+  monsters.forEach(n => n.health = 0);
+  for (const pic of [38, 39, 9, 8]) crumbs(m.x, m.y + 1.5, m.z, pic, 60, 12);
+  tune([523, 523, 784, 784, 1047, 1319, 1568]);
+  give(GEM, 10); give(GOUDA, 5);
+  if (!bag[CROWN]) { give(CROWN); if (!worn[0]) wear(CROWN); }
+  // The way home opens up
+  const x = ARENA.x - 1, y = ARENA.floor, z = ARENA.z - 13;
+  eachPortalBlock(x, y, z, false, (i, j, k, frame) => { setBlock(i, j, k, frame ? GOLD_BLOCK : PORTAL); return true; });
+  portals[2] = { x, y, z, turned: false }; portalTime = -1;
+  while (bumps(player.x, player.y, player.z)) player.y = Math.floor(player.y) + 1;
+  tell('YOU BEAT THE GOUDA KING! His Crown gives you Creative Mode!', 9);
+  showBag(); saveGame();
+}
+function drawKing(list, m) {
+  const lit = 0.28, warm = 0.2, step = Math.sin(performance.now() / 170) * 0.2, up = m.air > 0 || m.next < 0.5 ? 0.7 : 0;
+  const box = (offset, size, pic) => addBox(list, [m.x, m.y, m.z], offset, size, m.yaw, m.pushed > 0 ? 8 : pic, lit, warm);
+  // A round body: three boxes make the red wax look like a wheel of cheese
+  box([0, 1.7, 0], [2.4, 1.5, 1], 38); box([0, 1.7, 0], [1.8, 2.1, 0.98], 38); box([0, 1.7, 0], [2.1, 1.8, 0.99], 38);
+  box([0, 1.7, -0.52], [1.6, 1.5, 0.08], 39);
+  for (const s of [-1, 1]) {
+    box([s * 0.38, 1.98, -0.58], [0.32, 0.3, 0.06], 15);
+    box([s * 0.34, 1.94, -0.62], [0.14, 0.18, 0.05], 14);
+    box([s * 0.4, 2.2, -0.62], [0.42, 0.1, 0.07], m.angry ? 38 : 14);
+    box([s * 1.4, 1.6 + up, -0.25 - s * step], [0.4, 1, 0.4], 38);
+    box([s * 1.4, 1.05 + up * 2.2, -0.25 - s * step], [0.5, 0.4, 0.5], 39);
+    box([s * 0.5, 0.35, s * step], [0.5, 0.7, 0.6], 38);
+  }
+  box([0, 1.42, -0.58], [0.8, m.next < 0.5 ? 0.36 : 0.16, 0.06], 14);
+  box([0, 2.84, 0], [1.3, 0.3, 0.9], 9);
+  for (const a of [-0.55, 0, 0.55]) for (const c of [-0.35, 0.35]) box([a, 3.12, c], [0.2, 0.34, 0.2], 9);
+  box([0, 2.86, -0.47], [0.2, 0.2, 0.06], 8);
+}
+function drawMonster(list, m) {
+  if (m.kind === 'king') return drawKing(list, m);
+  const [lit, warm] = lightAt(m.x, m.y + 1, m.z), step = m.going ? Math.sin(performance.now() / 130) * 0.18 : 0;
+  const flash = m.pushed > 0 ? 8 : m.fuse && Math.floor(m.fuse * 9) % 2 ? 15 : 0, big = 1 + m.fuse * 0.2;
+  const box = (offset, size, pic) => addBox(list, [m.x, m.y, m.z], offset.map(n => n * big), size.map(n => n * big), m.yaw, flash || pic, lit, warm);
+  if (m.kind === 'moldy') {
+    box([0, 1.55, 0], [0.5, 0.5, 0.5], 28);
+    box([0, 0.98, 0], [0.5, 0.64, 0.28], 25);
+    for (const s of [-1, 1]) {
+      box([s * 0.12, 1.6, -0.26], [0.12, 0.1, 0.03], 14);
+      box([s * 0.36, 1.18, -0.3], [0.2, 0.2, 0.7], 28);
+      box([s * 0.13, 0.33, s * step], [0.22, 0.66, 0.24], 28);
+    }
+    box([0, 1.42, -0.26], [0.26, 0.06, 0.03], 14);
+  } else {
+    box([0, 0.85, 0], [0.8, 0.9, 0.7], 29);
+    box([0, 1.42, 0.1], [0.55, 0.26, 0.45], 29);
+    for (const s of [-1, 1]) {
+      box([s * 0.18, 1, -0.36], [0.16, 0.16, 0.03], 14);
+      box([s * 0.22, 0.2, s * step], [0.24, 0.4, 0.28], 31);
+    }
+    box([0, 0.68, -0.36], [0.2, 0.22, 0.03], 14);
+  }
+}
+function hitAnimal(m, amount, byFire = false) {
+  const cow = m.kind === 'cow';
+  m.life = (m.life || (cow ? 10 : 6)) - amount;
+  m.pushed = 0.3; m.scared = 5; m.think = 0;
+  if (cow) beep(230, 130, 0.35, 'sawtooth', 0.08); else beep(2200, 1300, 0.15, 'sine', 0.12);
+  if (m.life > 0) return true;
+  mice.splice(mice.indexOf(m), 1);
+  crumbs(m.x, m.y + 0.5, m.z, 15, 20);   // gone in a puff, like in Minecraft
+  if (byFire) { if (cow) { give(STEAK, 2); tell('The fire cooked 2 Steaks!'); } }
+  else if (cow) { give(BEEF, 2); tell('You got 2 Raw Beef. Cook it near an Oven!'); }
+  else { give(CHEDDAR); tell(m.friend ? 'Your mouse friend is gone. It left you some Cheddar.' : 'The mouse left you some Cheddar.'); }
+  saveGame();
+  return true;
+}
+function attack() {
+  // On a tablet, tapping an animal pets it unless you are holding a sword
+  const sword = toolLevel(SWORD, held()), animals = usingTouch && !sword ? [] : mice;
+  const m = inView([...monsters, ...animals], Math.min(3.8, target ? target.far + 0.4 : 9));
+  if (!m) return false;
+  if (m.pushed > 0) return true;
+  if (!m.health) return hitAnimal(m, SWORD_HIT[sword]);
+  m.health -= SWORD_HIT[toolLevel(SWORD, held())]; m.pushed = 0.3; m.fuse = 0;
+  beep(260, 90, 0.12, 'square', 0.07); crumbs(m.x, m.y + 1, m.z, m.kind === 'king' ? 39 : m.kind === 'moldy' ? 28 : 29, 6);
+  if (m.health <= 0 && m.kind === 'king') { beatKing(m); return true; }
+  if (m.health <= 0) {
+    crumbs(m.x, m.y + 1, m.z, 15, 20);
+    const prize = m.kind === 'moldy' ? (Math.random() < 0.5 ? APPLE : PEPPER) : SALT;
+    give(prize); tell(`You beat a ${m.kind === 'moldy' ? 'Moldy' : 'Stinker'} and got ${nameOf(prize)}!`);
+  }
+  return true;
+}
+
+/* ===== HEALTH AND HUNGER ===== */
+let healTime = 0;
+function hurt(amount, why, from, always) {
+  if (isCreative()) return;
+  if (hasWon && !from && !always) return;
+  if (from) {
+    if (shieldStops(from)) {
+      from.pushed = 0.4;
+      beep(700, 300, 0.12, 'square', 0.08); beep(350, 200, 0.15, 'triangle', 0.15);
+      return tell('Blocked!', 1);
+    }
+    amount = Math.max(1, Math.round(amount * (1 - armorPoints() * 0.04)));
+  }
+  player.health = Math.max(0, player.health - amount);
+  if (from) {
+    const dx = player.x - from.x, dz = player.z - from.z, far = Math.hypot(dx, dz) || 1;
+    player.pushX = dx / far * 8; player.pushZ = dz / far * 8; player.vy = 5;
+  }
+  beep(300, 100, 0.2, 'square', 0.1);
+  $('ouch').style.opacity = 0.45; setTimeout(() => $('ouch').style.opacity = 0, 120);
+  if (player.health <= 0) {
+    // You keep everything in your bag
+    goHome(); player.health = player.food = 20; monsters = [];
+    tell(`${why} You woke up back home.`, 5);
+  }
+  showHealth();
+}
+function getHungry(dt) {
+  if (isCreative()) return;
+  if (!peaceful) player.food = Math.max(0, player.food - dt / 28);
+  if ((healTime += dt) > 3) {
+    healTime = 0;
+    if (player.food >= 12 || peaceful) player.health = Math.min(20, player.health + 1);
+    else if (player.food <= 0) { if (player.health > 2) hurt(1, 'So hungry!'); tell('You are hungry! Eat something.'); }
+  }
+  showHealth();
+}
+function eat() {
+  const id = held();
+  if (player.food >= 19.5 && player.health >= 20) return tell('You are full!');
+  player.food = Math.min(20, player.food + FOOD[id]); player.health = Math.min(20, player.health + 2);
+  for (const wait of [0, 0.12, 0.24]) beep(180, 120, 0.07, 'square', 0.06, wait);
+  take(id); swing(); showBag(); showHealth();
+}
+function sleep(x, y, z) {
+  if (place) return tell('You cannot sleep in this world!');
+  home = [x + 0.5, y + 0.5, z + 0.5];
+  if (!isNight()) return tell('This is your home now. Come back at night to sleep!');
+  clock = 0.02; monsters = []; player.health = 20; showHealth();
+  tune([784, 659, 523, 659, 784]); tell('Good morning!'); saveGame();
+}
+function goHome() {
+  const wasAway = place;
+  if (wasAway) changePlace(0);
+  const bed = home && [0, 1].some(down => isBed(getBlock(Math.floor(home[0]), Math.floor(home[1]) - down, Math.floor(home[2]))));
+  if (bed) [player.x, player.y, player.z] = home;
+  else {
+    // Start on open cheddar near the middle
+    const mid = SIZE / 2;
+    let best = [mid, mid], bestFar = Infinity;
+    for (let z = 10; z < SIZE - 10; z++) for (let x = 10; x < SIZE - 10; x++) {
+      const y = roof[x + z * SIZE], far = Math.hypot(x - mid, z - mid);
+      if (far < bestFar && world[spot(x, y, z)] === CHEDDAR) { best = [x, z]; bestFar = far; }
+    }
+    player.x = best[0] + 0.5; player.z = best[1] + 0.5; player.y = roof[best[0] + best[1] * SIZE] + 1;
+  }
+  while (player.y < TALL && bumps(player.x, player.y, player.z)) player.y = Math.floor(player.y) + 1;
+  player.vy = player.pushX = player.pushZ = player.lift = 0;
+  if (wasAway) makeMice();
+}
+
+/* ===== FLYING CRUMBS ===== */
+let bits = [];
+function crumbs(x, y, z, pic, count, power = 3) {
+  for (let i = 0; i < count; i++) bits.push({ x: x + Math.random() * 0.6 - 0.3, y: y + Math.random() * 0.6 - 0.3, z: z + Math.random() * 0.6 - 0.3,
+    vx: (Math.random() - 0.5) * power, vy: Math.random() * power, vz: (Math.random() - 0.5) * power, life: 0.5 + Math.random() * 0.4, pic });
+}
+
+/* ===== DIGGING AND BUILDING ===== */
+const eyeOf = () => [player.x, player.y + 1.5 + player.lift, player.z];
+const lookOf = () => [-Math.sin(player.yaw) * Math.cos(player.tilt), Math.sin(player.tilt), -Math.cos(player.yaw) * Math.cos(player.tilt)];
+
+// Find where the line you are looking down first touches the steps or bed, and which side it touches
+function hitPart(eye, dir, at) {
+  let best = null;
+  for (const q of partBoxes(...at)) {
+    let enter = 0, leave = Infinity, face = -1;
+    for (let a = 0; a < 3; a++) {
+      const one = (at[a] + q[a] - eye[a]) / dir[a], two = (at[a] + q[a + 3] - eye[a]) / dir[a];
+      if (Math.min(one, two) > enter) { enter = Math.min(one, two); face = a; }
+      leave = Math.min(leave, Math.max(one, two));
+    }
+    if (enter > leave || face < 0 || best && best.far <= enter) continue;
+    const before = [...at]; before[face] -= Math.sign(dir[face]);
+    best = { at, before, far: enter, face, high: eye[1] + dir[1] * enter - at[1] };
+  }
+  return best;
+}
+let openDoor = null;   // an open door you are looking through
+// Walk along the line you are looking down until it bumps into a block
+function lookingAt() {
+  const eye = eyeOf(), dir = lookOf(), at = eye.map(Math.floor), step = dir.map(Math.sign);
+  const each = dir.map(d => d ? Math.abs(1 / d) : Infinity);
+  const next = dir.map((d, i) => d > 0 ? (at[i] + 1 - eye[i]) * each[i] : d < 0 ? (eye[i] - at[i]) * each[i] : Infinity);
+  let before = null, far = 0, side = 1;
+  openDoor = null;
+  while (far <= REACH) {
+    const b = getBlock(...at);
+    if (isOpenDoor(b)) {
+      if (!openDoor && far < 3.5) openDoor = [...at];
+      // You can look through an open door, except at the edge where the wood is
+      const thin = (b - DOOR) & TURNED ? 2 : 0, leave = Math.min(...next);
+      if (Math.min(eye[thin] + dir[thin] * far, eye[thin] + dir[thin] * leave) - at[thin] < 0.18) return { at, before, far };
+    } else if (isPart(b)) {
+      const hit = hitPart(eye, dir, at);
+      if (hit && hit.far <= REACH) return hit;
+    } else if (canTouch(b)) return { at, before, far, face: side, high: eye[1] + dir[1] * far - at[1] };
+    before = [...at];
+    const i = next[0] < next[1] ? (next[0] < next[2] ? 0 : 2) : (next[1] < next[2] ? 1 : 2);
+    side = i; far = next[i]; next[i] += each[i]; at[i] += step[i];
+  }
+  return null;
+}
+function inView(list, limit) {
+  const eye = eyeOf(), dir = lookOf();
+  let best = null;
+  for (const m of list) {
+    const king = m.kind === 'king';   // he is much bigger
+    const to = [m.x - eye[0], m.y + (king ? 1.7 : m.health ? 1 : m.kind ? 0.8 : 0.35) - eye[1], m.z - eye[2]];
+    const along = to[0] * dir[0] + to[1] * dir[1] + to[2] * dir[2];
+    if (along < 0 || along > limit + (king ? 1.3 : 0)) continue;
+    if (Math.hypot(to[0] - dir[0] * along, (to[1] - dir[1] * along) * (m.health ? 0.6 : 1), to[2] - dir[2] * along) < (king ? 1.4 : m.kind ? 0.7 : 0.5)) { best = m; limit = along; }
+  }
+  return best;
+}
+
+let digging = false, digSpot = -1, digTime = 0, target = null;
+function dig(dt) {
+  if (!digging) digWait = 0;
+  if (!digging || !target) { digSpot = -1; digTime = 0; return; }
+  const [x, y, z] = target.at, here = spot(x, y, z), b = world[here];
+  if (here !== digSpot) { digSpot = here; digTime = 0; }
+  const info = BLOCKS[b], level = info.tool ? toolLevel(info.tool, held()) : 0;
+  if (isCreative()) {
+    // One block right away, then more while you hold
+    if (info.dig === Infinity || (digWait -= dt) > 0) return;
+    digWait = 0.22; digTime = Infinity; swing();
+  } else if (info.drops && level < info.level) {
+    // Better to wait for the right tool than to lose the treasure
+    digTime = 0; return tell(`You need a ${KINDS[info.level - 1][0]} Pickaxe for ${info.name}.`);
+  }
+  const before = digTime;
+  if (!isCreative()) digTime += dt * TOOL_SPEED[level];
+  if (!isCreative() && Math.floor(before / TOOL_SPEED[level] / 0.2) !== Math.floor(digTime / TOOL_SPEED[level] / 0.2)) { swing(); beep(160, 90, 0.05, 'square', 0.03); crumbs(x + 0.5, y + 0.5, z + 0.5, BLOCKS[b].pictures[1], 1); }
+  if (digTime < BLOCKS[b].dig) return;
+  digSpot = -1; digTime = 0;
+  // Milk flows into the new hole if it is right beside it
+  const beside = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1]].map(([a, c, d]) => getBlock(x + a, y + c, z + d));
+  const milky = y <= MILK_LEVEL && beside.some(isMilky), hot = y <= FONDUE_LEVEL && beside.includes(FONDUE);
+  setBlock(x, y, z, milky || isMilky(b) ? MILK : hot ? FONDUE : AIR);
+  if (isGold(b)) closePortal(x, y, z);
+  const above = getBlock(x, y + 1, z);
+  if (above === FIRE || above === SAPLING) {
+    // Nothing left to stand on
+    setBlock(x, y + 1, z, AIR);
+    if (above === SAPLING && !isCreative()) give(SAPLING);
+  }
+  if (isDoor(b)) {
+    // Both halves come out together
+    const other = (b - DOOR) & TOP ? y - 1 : y + 1;
+    if (isDoor(getBlock(x, other, z))) setBlock(x, other, z, AIR);
+  }
+  if (isBed(b)) {
+    const { otherX, otherZ, head } = bedInfo(b), other = getBlock(x + otherX, y, z + otherZ);
+    if (isBed(other) && bedInfo(other).head !== head) setBlock(x + otherX, y, z + otherZ, AIR);
+  }
+  crumbs(x + 0.5, y + 0.5, z + 0.5, BLOCKS[b].pictures[1], 14);
+  beep(300, 120, 0.1, 'triangle', 0.15);
+  if (b === GOLD) { give(GOLD); foundGold(); }
+  else if (isCreative()) { showBag(); return; }
+  else if (b === FIRE) return beep(700, 200, 0.2, 'triangle', 0.06);
+  else if (b === BLUE && !level) tell('Hold a Pickaxe to collect Blue Cheese.');
+  else give(info.drops || b);
+  if (b === GOUDA) { tune([392, 494, 587]); crumbs(x + 0.5, y + 1, z + 0.5, 39, 20, 5); }
+  if (b === CRUMBS && Math.random() < 0.15) { give(FLINT); tell('You found Flint!'); }
+  if (b === BROCCOLI && Math.random() < 0.1) { give(SAPLING); tell('You got a Breadstick Sapling! Plant it on Cheddar.'); }
+  if (b === BROCCOLI && Math.random() < 0.15) { give(APPLE); tell('An apple fell out!'); }
+  showBag();
+}
+function foundGold() {
+  found++;
+  tune([523, 659, 784, 1047]);
+  crumbs(player.x, player.y + 2, player.z, 9, 40, 6);
+  if (found >= GOLD_TOTAL && !hasWon) {
+    hasWon = true;
+    tune([523, 523, 784, 784, 1047, 1319, 1568]);
+    for (const pic of [8, 9, 7, 0]) crumbs(player.x, player.y + 3, player.z, pic, 60, 12);
+    tell('YOU ARE THE BIG CHEESE! Hold JUMP to fly!', 9);
+  } else tell(`Golden Cheese! ${GOLD_TOTAL - found} to go!`);
+  saveGame();
+}
+function touchesPlayer(x, y, z) {
+  return x < player.x + 0.3 && x + 1 > player.x - 0.3 && z < player.z + 0.3 && z + 1 > player.z - 0.3 && y < player.y + 1.7 && y + 1 > player.y;
+}
+const isFree = (x, y, z) => inside(x, y, z) && (getBlock(x, y, z) === AIR || getBlock(x, y, z) === MILK || getBlock(x, y, z) === FONDUE || getBlock(x, y, z) === FIRE);
+// Which of the 4 ways are you looking?
+function lookWay() {
+  const lookX = -Math.sin(player.yaw), lookZ = -Math.cos(player.yaw);
+  return Math.abs(lookX) > Math.abs(lookZ) ? (lookX > 0 ? 0 : 1) : (lookZ > 0 ? 2 : 3);
+}
+function putBed(x, y, z, way) {
+  setBlock(x, y, z, 120 + way);
+  setBlock(x + STAIR_WAYS[way][1], y, z + STAIR_WAYS[way][2], 124 + way);
+}
+function placeBed(x, y, z) {
+  // The foot goes where you click, and the head goes one block further away
+  const way = lookWay(), [, dx, dz] = STAIR_WAYS[way];
+  if (!isFree(x + dx, y, z + dz)) return tell('A Bed needs 2 empty blocks in a row.');
+  if ([[x, z], [x + dx, z + dz]].some(([a, c]) => boxHits([0, 0, 0, 1, 0.5, 1], a, y, c, player.x, player.y, player.z))) return;
+  take(BED); swing();
+  putBed(x, y, z, way);
+  beep(200, 320, 0.08, 'triangle', 0.15);
+  showBag();
+}
+// Beds from before they were 2 blocks long get their second half, or go back in your bag if there is no room
+function fixOldBeds() {
+  for (const i in changes) if (changes[i] === BED) {
+    const x = i % SIZE, z = Math.floor(i / SIZE) % SIZE, y = Math.floor(i / (SIZE * SIZE));
+    const way = STAIR_WAYS.findIndex(([, dx, dz]) => isFree(x + dx, y, z + dz));
+    if (way >= 0) putBed(x, y, z, way); else { setBlock(x, y, z, AIR); bag[BED]++; }
+  }
+}
+/* ===== FIRE AND SAPLINGS ===== */
+const timers = new Map();   // seconds left for each fire and sapling
+let sinceTick = 0, sinceBurn = 0;
+function makeFire() {
+  swing(); beep(900, 300, 0.12, 'square', 0.07);
+  if (!target || !target.before) return;
+  const [x, y, z] = target.before;
+  if (getBlock(x, y, z) !== AIR) return;
+  if (!isSolid(getBlock(x, y - 1, z))) return tell('Fire needs a block under it.');
+  setBlock(x, y, z, FIRE);
+  beep(120, 60, 0.5, 'sawtooth', 0.06);
+}
+const placeOf = i => [i % SIZE, Math.floor(i / (SIZE * SIZE)), Math.floor(i / SIZE) % SIZE];
+function tickBlocks(dt) {
+  if ((sinceTick += dt) < 0.25) return;
+  const passed = sinceTick; sinceTick = 0;
+  for (const i of fires) {
+    const [x, y, z] = placeOf(i), under = getBlock(x, y - 1, z);
+    if (Math.hypot(x - player.x, z - player.z) < 20) crumbs(x + 0.5, y + 0.7, z + 0.5, 26, 1, 2);
+    if (under === CHILI) continue;
+    if (!timers.has(i)) timers.set(i, FIRE_SECONDS * (0.7 + Math.random() * 0.6));
+    timers.set(i, timers.get(i) - passed);
+    if (timers.get(i) <= 0 || !isSolid(under)) { timers.delete(i); setBlock(x, y, z, AIR); }
+  }
+  for (const i of plants) {
+    if (!timers.has(i)) timers.set(i, GROW_SECONDS * (1 + Math.random()));
+    timers.set(i, timers.get(i) - passed);
+    // If it is too dark or there is no room, it waits and tries again
+    if (timers.get(i) <= 0 && !growTree(...placeOf(i))) timers.set(i, 5);
+  }
+  if (!fires.length || (sinceBurn += passed) < 0.5) return;
+  sinceBurn = 0;
+  const burning = m => [0.1, 0.6].some(h => getBlock(Math.floor(m.x), Math.floor(m.y + h), Math.floor(m.z)) === FIRE);
+  for (const m of monsters) if (m.kind !== 'king' && burning(m)) {
+    m.health -= 2; crumbs(m.x, m.y + 1, m.z, 26, 6);
+    if (m.health <= 0) crumbs(m.x, m.y + 1, m.z, 15, 20);
+  }
+  for (const m of [...mice]) if (!m.friend && burning(m)) hitAnimal(m, 2, true);   // your friends are fireproof
+}
+function growTree(x, y, z) {
+  const here = spot(x, y, z), trunk = 3 + Math.floor(Math.random() * 3);
+  if (Math.max(sun[here], glow[here]) < 9 || y + trunk + 3 >= TALL) return false;
+  for (let h = 0; h < trunk + 1; h++) if (h && getBlock(x, y + h, z) !== AIR || touchesPlayer(x, y + h, z)) return false;
+  const put = (a, b, c, n) => { world[spot(a, b, c)] = n; changes[spot(a, b, c)] = n; };
+  for (let a = -2; a <= 2; a++) for (let b = -1; b <= 2; b++) for (let c = -2; c <= 2; c++) {
+    const at = [x + a, y + trunk + b, z + c];
+    if (Math.hypot(a, b * 1.1, c) < 2.5 && inside(...at) && getBlock(...at) === AIR && !touchesPlayer(...at)) put(...at, BROCCOLI);
+  }
+  for (let h = 0; h < trunk; h++) put(x, y + h, z, BREAD);
+  for (let a = -2; a <= 2; a++) for (let c = -2; c <= 2; c++) if (inside(x + a, y, z + c)) { findRoof(x + a, z + c); redrawAround(x + a, z + c, 2); }
+  timers.delete(here); relight();
+  beep(200, 600, 0.4, 'triangle', 0.12);
+  return true;
+}
+
+/* ===== THE PORTAL: a doorway of 10 Golden Cheeses, 2 wide and 3 tall inside ===== */
+let portalTime = 0;   // how long you have been in a portal. Below 0 means you just came out of one
+// Goes over every block of a doorway. x, y, z is the bottom corner inside it. Corners do not matter
+function eachPortalBlock(x, y, z, turned, visit) {
+  for (let a = -1; a <= 2; a++) for (let h = -1; h <= 3; h++) {
+    const side = a < 0 || a > 1, end = h < 0 || h > 2;
+    if (side && end) continue;
+    if (!visit(x + (turned ? 0 : a), y + h, z + (turned ? a : 0), side || end)) return false;
+  }
+  return true;
+}
+function lightPortal(kind = PORTAL) {
+  swing(); beep(900, 300, 0.12, 'square', 0.07);
+  if (!target) return;
+  const [x, y, z] = target.at;
+  for (let h = -3; h <= 1; h++) for (let a = -2; a <= 2; a++) for (const turned of [false, true]) {
+    const px = x + (turned ? 0 : a), pz = z + (turned ? a : 0), py = y + h;
+    if (!eachPortalBlock(px, py, pz, turned, (i, j, k, frame) => frame ? isGold(getBlock(i, j, k)) : getBlock(i, j, k) === AIR || isPortal(getBlock(i, j, k)))) continue;
+    eachPortalBlock(px, py, pz, turned, (i, j, k, frame) => { if (!frame) setBlock(i, j, k, kind + (turned ? 1 : 0)); return true; });
+    portals[place] = { x: px, y: py, z: pz, turned };
+    seen[kind === PORTAL ? 'portal' : 'kingPortal'] = 1; portalTime = 0;
+    tune([330, 440, 554, 659, 880]); crumbs(px + 0.5, py + 1.5, pz + 0.5, BLOCKS[kind].pictures[0], 40, 6);
+    tell(kind === PORTAL ? 'The portal is open! Stand inside it.' : 'The Gouda King is waiting. Stand inside, if you dare!', 4); showBag(); saveGame();
+    return;
+  }
+  tell('Build a doorway of 10 Golden Cheeses: 2 under, 3 up each side, 2 on top.', 4);
+}
+// Breaking the doorway turns the portal off
+function closePortal(x, y, z) {
+  for (const [a, h, c] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]])
+    if (isPortal(getBlock(x + a, y + h, z + c))) { setBlock(x + a, y + h, z + c, AIR); closePortal(x + a, y + h, z + c); }
+}
+function changePlace(where) {
+  friends = mice.filter(m => m.friend).length;   // friends come with you
+  place = where; changes = allChanges[place];
+  monsters = []; wheels = []; bits = []; target = null; digging = false;
+  buildWorld();
+}
+// Make the doorway on the other side, on the closest flat ground
+function makePortal(nearX, nearZ) {
+  let best = null, bestFar = Infinity;
+  for (let z = 8; z < SIZE - 8; z++) for (let x = 8; x < SIZE - 9; x++) {
+    const far = Math.hypot(x - nearX, z - nearZ);
+    if (far >= bestFar) continue;
+    for (let y = place ? FONDUE_LEVEL + 2 : roof[x + z * SIZE] + 1; y < (place ? TALL - 8 : roof[x + z * SIZE] + 2); y++) {
+      let ok = true;
+      for (let c = -1; c <= 1 && ok; c++) for (let a = -1; a <= 2 && ok; a++) {
+        if (a > -1 && a < 2 && !isSolid(getBlock(x + a, y - 1, z + c))) ok = false;
+        for (let h = 0; h <= 3 && ok; h++) if (getBlock(x + a, y + h, z + c) !== AIR) ok = false;
+      }
+      if (ok && y > MILK_LEVEL) { best = [x, y, z]; bestFar = far; break; }
+    }
+  }
+  const put = (x, y, z, b) => { world[spot(x, y, z)] = b; changes[spot(x, y, z)] = b; };
+  if (!best) {
+    // Nowhere is flat, so dig out a little room
+    best = [clamp(nearX, 10, SIZE - 12), 24, clamp(nearZ, 10, SIZE - 12)];
+    for (let c = -2; c <= 2; c++) for (let a = -2; a <= 3; a++) for (let h = -1; h <= 4; h++) put(best[0] + a, best[1] + h, best[2] + c, h < 0 ? (place ? CHILI : CHEDDAR) : AIR);
+  }
+  const [x, y, z] = best;
+  eachPortalBlock(x, y, z, false, (i, j, k, frame) => { put(i, j, k, frame ? GOLD_BLOCK : PORTAL); return true; });
+  for (let c = z - 3; c <= z + 3; c++) for (let a = x - 3; a <= x + 4; a++) findRoof(a, c);
+  relight(); chunks.forEach(c => c.old = 2);
+  return { x, y, z, turned: false };
+}
+function travel() {
+  // Remember which portal you used, so you come back to the same one
+  let [x, y, z] = [player.x, player.y + 0.5, player.z].map(Math.floor);
+  const kind = getBlock(x, y, z), turned = isTurnedPortal(kind), same = (a, h, c) => getBlock(a, h, c) === kind;
+  while (same(x, y - 1, z)) y--;
+  while (turned ? same(x, y, z - 1) : same(x - 1, y, z)) turned ? z-- : x--;
+  portals[place] = { x, y, z, turned };
+  if (isKingPortal(kind)) return enterArena();
+  changePlace(place === 1 ? 0 : place === 2 ? 0 : 1);
+  let p = portals[place];
+  if (!p || !isPortal(getBlock(p.x, p.y, p.z))) p = portals[place] = makePortal(x, z);
+  player.x = p.x + (p.turned ? 0.5 : 1); player.y = p.y; player.z = p.z + (p.turned ? 1 : 0.5);
+  player.vy = player.pushX = player.pushZ = player.lift = 0;
+  portalTime = -1;
+  makeMice();
+  if (place) seen.fondue = 1;
+  tune(place ? [440, 415, 392, 330] : [330, 392, 494, 659]);
+  tell(place ? 'Welcome to the Fondue World! Do not touch the hot fondue!' : 'Back in the cheese world!', 5);
+  showBag(); saveGame();
+}
+function enterArena() {
+  allChanges[2] = {}; portals[2] = null;   // the arena is fresh every time
+  changePlace(2);
+  player.x = ARENA.x; player.y = ARENA.floor; player.z = ARENA.z + 15; player.yaw = 0; player.tilt = 0;
+  player.vy = player.pushX = player.pushZ = player.lift = 0;
+  portalTime = -1; seen.arena = 1;
+  makeMice(); startFight(); showBag(); saveGame();
+}
+let burnTime = 0;
+function usePlace(dt) {
+  const here = getBlock(Math.floor(player.x), Math.floor(player.y + 0.5), Math.floor(player.z));
+  if (!isPortal(here)) portalTime = 0;   // you must step out before you can go back
+  else if (portalTime >= 0 && (portalTime += dt) > PORTAL_SECONDS) travel();
+  $('swirl').style.opacity = clamp(portalTime / PORTAL_SECONDS, 0, 1) * 0.85;
+  const p = portals[place];
+  if (p && Math.random() < dt * 8 && isPortal(getBlock(p.x, p.y, p.z))) crumbs(p.x + (p.turned ? 0.5 : Math.random() * 2), p.y + Math.random() * 3, p.z + (p.turned ? Math.random() * 2 : 0.5), BLOCKS[getBlock(p.x, p.y, p.z)].pictures[0], 1, 2);
+  // Hot fondue and fire burn, even if you have won
+  const feet = getBlock(Math.floor(player.x), Math.floor(player.y + 0.1), Math.floor(player.z));
+  const hot = [feet, here].includes(FONDUE) ? 3 : [feet, here].includes(FIRE) ? 2 : 0;
+  if (!hot) burnTime = 0.5;
+  else if ((burnTime += dt) > 0.5) { burnTime = 0; hurt(hot, hot === 3 ? 'The fondue was too hot!' : 'You got burned!', null, true); }
+}
+function placeStairs(x, y, z) {
+  const way = lookWay();   // the tall side goes away from you
+  // Click under a block, or on the top half of its side, and the stairs go upside down
+  const upside = target.face === 1 ? y < target.at[1] : target.high > 0.5;
+  const b = stairNumber(way + (upside ? 4 : 0) + (getBlock(x, y, z) === MILK ? 8 : 0));
+  if (stairBoxes(x, y, z, b).some(q => boxHits(q, x, y, z, player.x, player.y, player.z))) return;
+  take(STAIRS); swing();
+  setBlock(x, y, z, b);
+  beep(200, 320, 0.08, 'triangle', 0.15);
+  showBag();
+}
+function placeDoor(x, y, z) {
+  if (!isSolid(getBlock(x, y - 1, z))) return tell('A Door needs a floor under it.');
+  if (!isFree(x, y + 1, z) || touchesPlayer(x, y + 1, z)) return tell('A Door needs 2 empty blocks, one on top of the other.');
+  // Line up with the walls beside it. With no walls, face the player
+  const wallX = isSolid(getBlock(x - 1, y, z)) + isSolid(getBlock(x + 1, y, z)), wallZ = isSolid(getBlock(x, y, z - 1)) + isSolid(getBlock(x, y, z + 1));
+  const turned = wallX !== wallZ ? wallZ > wallX : Math.abs(Math.sin(player.yaw)) > 0.707;
+  take(DOOR); swing();
+  setBlock(x, y, z, DOOR + (turned ? TURNED : 0));
+  setBlock(x, y + 1, z, DOOR + (turned ? TURNED : 0) + TOP);
+  beep(200, 320, 0.08, 'triangle', 0.15);
+  showBag();
+}
+function useDoor(x, y, z) {
+  if ((getBlock(x, y, z) - DOOR) & TOP) y--;
+  const shutting = isOpenDoor(getBlock(x, y, z));
+  if (shutting) {
+    const inWay = m => m.x > x - 0.3 && m.x < x + 1.3 && m.z > z - 0.3 && m.z < z + 1.3 && m.y > y - 2 && m.y < y + 2;
+    if (touchesPlayer(x, y, z) || touchesPlayer(x, y + 1, z) || monsters.some(inWay)) return tell('Something is in the way!');
+    for (const m of mice) if (inWay(m)) { m.x = player.x; m.y = player.y; m.z = player.z; }   // animals hop over to you
+  }
+  for (const h of [y, y + 1]) if (isDoor(getBlock(x, h, z))) setBlock(x, h, z, DOOR + ((getBlock(x, h, z) - DOOR) ^ OPEN));
+  swing();
+  beep(shutting ? 260 : 180, shutting ? 120 : 300, 0.14, 'triangle', 0.18);
+}
+function build() {
+  const m = inView(mice, target ? target.far : REACH);
+  if (m) return petMouse(m);
+  if (target) {
+    const b = getBlock(...target.at);
+    if (b === BENCH || b === OVEN) return openBag();
+    if (isBed(b)) return sleep(...target.at);
+    if (isDoor(b)) return useDoor(...target.at);
+  }
+  if (openDoor && (!held() || !canBuild(held())) && !FOOD[held()]) return useDoor(...openDoor);
+  if (FOOD[held()]) return eat();
+  if (held() === LIGHTER || held() === KING_LIGHTER) {
+    // Lights a golden doorway, or makes a fire on anything else
+    if (target && isGold(getBlock(...target.at))) return lightPortal(held() === LIGHTER ? PORTAL : KING_PORTAL);
+    return makeFire();
+  }
+  if (!target || !target.before || !held() || !canBuild(held())) return;
+  const [x, y, z] = target.before, b = held();
+  if (!isFree(x, y, z)) return;
+  if (b === STAIRS) return placeStairs(x, y, z);
+  if (b === SAPLING && (getBlock(x, y, z) !== AIR || ![CHEDDAR, SWISS].includes(getBlock(x, y - 1, z)))) return tell('Plant a Sapling on top of Cheddar or Swiss.');
+  if (b === BED) return placeBed(x, y, z);
+  if (isSolid(b) && touchesPlayer(x, y, z)) return;
+  if (b === DOOR) return placeDoor(x, y, z);
+  take(b); swing();
+  setBlock(x, y, z, b === GOLD ? GOLD_BLOCK : b);
+  beep(200, 320, 0.08, 'triangle', 0.15);
+  showBag();
+}
+
+/* ===== MOVING THE PLAYER ===== */
+const keys = {}, stick = { x: 0, y: 0 };
+let jumpHeld = false;
+// Does a box inside block x, y, z touch a player standing at px, py, pz?
+const boxHits = (q, x, y, z, px, py, pz) => px + 0.3 > x + q[0] && px - 0.3 < x + q[3] && py + 1.7 > y + q[1] && py < y + q[4] && pz + 0.3 > z + q[2] && pz - 0.3 < z + q[5];
+function bumps(px, py, pz) {
+  for (let y = Math.floor(py); y <= Math.floor(py + 1.7); y++) for (let z = Math.floor(pz - 0.3); z <= Math.floor(pz + 0.3); z++) for (let x = Math.floor(px - 0.3); x <= Math.floor(px + 0.3); x++)
+  {
+    const b = getBlock(x, y, z);
+    if (!isSolid(b)) continue;
+    if (!isPart(b) || partBoxes(x, y, z).some(q => boxHits(q, x, y, z, px, py, pz))) return true;
+  }
+  return false;
+}
+// Walk to a new place, stepping up if it is only half a block higher
+function walkTo(x, z) {
+  if (bumps(x, player.y, z)) {
+    if (!player.onGround || bumps(x, player.y + 0.5, z)) return false;
+    player.y += 0.5; player.lift -= 0.5;
+  }
+  player.x = x; player.z = z;
+  return true;
+}
+function movePlayer(dt) {
+  let side = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + stick.x;
+  let ahead = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - stick.y;
+  const size = Math.max(1, Math.hypot(side, ahead));
+  const swim = getBlock(Math.floor(player.x), Math.floor(player.y + 0.5), Math.floor(player.z)), milky = isMilky(swim) || swim === FONDUE;
+  const speed = WALK * (flying ? 2.4 : blocking ? 0.4 : milky ? 0.7 : keys.ShiftLeft || keys.ShiftRight ? 1.5 : 1) / size;
+  const s = Math.sin(player.yaw), c = Math.cos(player.yaw);
+  const jump = keys.Space || jumpHeld;
+  let blocked = false;
+  const slow = Math.exp(-6 * dt); player.pushX *= slow; player.pushZ *= slow;   // being knocked back wears off
+  const nx = clamp(player.x + ((side * c - ahead * s) * speed + player.pushX) * dt, 0.5, SIZE - 0.5);
+  if (!walkTo(nx, player.z)) blocked = true;
+  const nz = clamp(player.z + ((-side * s - ahead * c) * speed + player.pushZ) * dt, 0.5, SIZE - 0.5);
+  if (!walkTo(player.x, nz)) blocked = true;
+  player.lift *= Math.exp(-14 * dt);   // your eyes glide up each step
+
+  if (flying) player.vy = jump ? 8 : keys.ShiftLeft || keys.ShiftRight ? -8 : 0;
+  else if (milky) player.vy = jump || blocked ? Math.min(player.vy + 40 * dt, blocked ? 6 : 3.5) : Math.max(player.vy - 8 * dt, -2);
+  else {
+    player.vy = Math.max(player.vy - GRAVITY * dt, -28);
+    const step = blocked && usingTouch;   // on a tablet you hop up steps by yourself
+    if (player.onGround && (jump || step)) {
+      const jelly = getBlock(Math.floor(player.x), Math.floor(player.y - 0.1), Math.floor(player.z)) === JELLY;
+      player.vy = jelly ? 17 : JUMP;
+      beep(jelly ? 200 : 260, jelly ? 900 : 380, jelly ? 0.3 : 0.08, 'sine', 0.1);
+    } else if (hasWon && !isCreative() && jump && player.vy < 6) player.vy = Math.min(player.vy + 60 * dt, 6);
+  }
+  player.onGround = false;
+  const ny = player.y + player.vy * dt;
+  if (ny + 1.8 < TALL + 20 && !bumps(player.x, ny, player.z)) player.y = ny;
+  else {
+    if (player.vy < 0) {
+      player.y = Math.floor(ny * 2) / 2 + 0.5;   // land on a half step or a whole block
+      if (bumps(player.x, player.y, player.z)) player.y += 0.5;
+      if (player.vy < -9 && getBlock(Math.floor(player.x), Math.floor(ny), Math.floor(player.z)) === JELLY) {
+        player.vy = Math.min(-player.vy * 0.85, 20); beep(200, 700, 0.25, 'sine', 0.1); return;
+      }
+      player.onGround = true;
+      flying = false;   // touching the ground stops you flying
+      const drop = player.vy ** 2 / (2 * GRAVITY);   // how many blocks you fell
+      if (isBed(getBlock(Math.floor(player.x), Math.floor(ny), Math.floor(player.z)))) {
+        // Beds are soft and bouncy
+        const bounce = player.vy < -4 ? -player.vy * 0.66 : 0;
+        player.vy = 0;
+        if (drop > 5) hurt(Math.floor((drop - 3) / 2), 'Ouch, you fell!');
+        if (bounce) { player.vy = bounce; player.onGround = false; beep(160, 320, 0.15, 'sine', 0.08); }
+        return;
+      }
+      player.vy = 0;
+      if (drop > 4 && getBlock(Math.floor(player.x), Math.floor(ny), Math.floor(player.z)) !== JELLY) hurt(Math.floor(drop - 3), 'Ouch, you fell!');
+    }
+    player.vy = 0;
+  }
+}
+
+/* ===== STARTING ===== */
+let clock = 0.12;   // time of day: 0 is sunrise, 0.5 is sunset
+function startWorld(old) {
+  seed = old ? old.seed : Math.floor(Math.random() * 1e9);
+  allChanges = [old ? old.changes : {}, old && old.fondue || {}, old && old.arena || {}];
+  portals = old && old.portals || [null, null, null];
+  place = old && old.place || 0;   // 0 is the cheese world, 1 is the Fondue World, 2 is the Gouda King's arena
+  changes = allChanges[place];
+  portalTime = 0;
+  bag = Object.fromEntries(EVERYTHING.map(id => [id, old && old.bag[id] || 0]));
+  const have = EVERYTHING.filter(id => bag[id]);
+  bar = old && old.bar || Array.from({ length: 9 }, (_, i) => have[i] || 0);
+  seen = old && old.seen || Object.fromEntries(have.map(id => [id, 1]));
+  worn = old && old.worn || [0, 0, 0, 0, 0];   // helmet, chestplate, leggings, boots, shield
+  creative = !!(old && old.creative); normalBar = old && old.normalBar || null; flying = false;
+  blocking = false;
+  home = old && old.home || null;
+  player.health = old && old.health || 20;
+  player.food = old && old.food !== undefined ? old.food : 20;
+  picked = 0; monsters = []; wheels = []; target = null;
+  found = old ? old.found : 0;
+  friends = old ? old.friends : 0;
+  hasWon = old ? old.hasWon : false;
+  clock = old ? old.clock : 0.12;
+  if (old && !old.goldBag && found) {
+    // Golden Cheese you found before you could keep it
+    bag[GOLD] = found; seen[GOLD] = 1;
+    if (bar.includes(0)) bar[bar.indexOf(0)] = GOLD;
+  }
+  bits = [];
+  buildWorld();
+  fixOldBeds();
+  if (old) [player.x, player.y, player.z, player.yaw, player.tilt] = old.at;
+  else { goHome(); player.yaw = 0.7; player.tilt = -0.15; }
+  player.vy = 0;
+  while (player.y < TALL && bumps(player.x, player.y, player.z)) player.y = Math.floor(player.y * 2) / 2 + 0.5;
+  makeMice();
+  if (place === 2 && !portals[2]) startFight();
+  showBag(); showHealth();
+}
+
+/* ===== CONTROLS ===== */
+let playing = false, cannotLock = false, dragging = false;
+let usingTouch = matchMedia('(pointer: coarse)').matches;
+const locked = () => document.pointerLockElement === canvas;
+
+function showHelp() {
+  $('how').innerHTML = (usingTouch
+    ? [['Walk', 'slide your left thumb'], ['Look', 'slide your right thumb'], ['Dig', 'hold still on the right side'], ['Build, eat, use, fight', 'tap the right side'], ['Craft and wear armor', 'BAG button'], ['Block', 'hold the SHIELD button']]
+    : [['Walk', 'W A S D or arrow keys (Shift to run)'], ['Look', 'move the mouse'], ['Dig and fight', 'left click (hold to dig)'], ['Build, eat, use', 'right click or F'], ['Hold up your shield', 'hold right click or R'], ['Bag, crafting, armor', 'E'], ['Jump and swim', 'Space'], ['Pick a block', '1 to 9, or scroll']])
+    .map(([a, b]) => `<b>${a}</b><span>${b}</span>`).join('');
+  $('jump').hidden = $('pause').hidden = $('open-bag').hidden = !usingTouch;
+  $('guard').hidden = !usingTouch || !worn || !worn[4];
+}
+function grabMouse() {
+  if (usingTouch || !canvas.requestPointerLock) { cannotLock = true; return; }
+  try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => cannotLock = true); } catch { cannotLock = true; }
+}
+function play() {
+  try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch {}
+  playing = true; $('menu').hidden = true; $('hud').hidden = false;
+  $('play').blur(); grabMouse();
+}
+function pause() {
+  if (!playing) return;
+  inBag = false; $('craft').hidden = true;
+  playing = digging = dragging = jumpHeld = blocking = false; stick.x = stick.y = 0;
+  for (const k in keys) keys[k] = false;
+  $('menu').hidden = false; $('hud').hidden = true;
+  $('message').textContent = 'Paused. Your world is saved!'; $('play').textContent = 'Keep Playing';
+  if (locked()) document.exitPointerLock();
+  saveGame();
+}
+$('play').onclick = play;
+$('pause').onclick = pause;
+function showMonsterButton() { $('monsters').textContent = `Monsters: ${peaceful ? 'Off' : 'On'}`; }
+$('monsters').onclick = () => { peaceful = !peaceful; if (peaceful) monsters = monsters.filter(m => m.kind === 'king'); showMonsterButton(); if (save) saveGame(); };
+showMonsterButton();
+let sure = false;
+$('fresh').onclick = () => {
+  // Ask first, because a new world erases the old one
+  if (!sure) { sure = true; $('fresh').textContent = 'Erase old world?'; setTimeout(() => { sure = false; $('fresh').textContent = 'New World'; }, 3000); return; }
+  sure = false; $('fresh').textContent = 'New World';
+  startWorld(null); saveGame(); play();
+};
+
+document.addEventListener('pointerlockchange', () => { if (locked()) cannotLock = false; else if (!inBag) pause(); });
+document.addEventListener('pointerlockerror', () => cannotLock = true);
+addEventListener('blur', pause);
+addEventListener('pagehide', () => { if (playing) saveGame(); });
+addEventListener('contextmenu', e => e.preventDefault());
+
+addEventListener('keydown', e => {
+  if (!playing || e.metaKey) return;
+  if (inBag) { if (e.code === 'KeyE' || e.code === 'Escape') closeBag(); return; }
+  if (e.code === 'Escape') return pause();
+  if (e.code === 'KeyE') return e.repeat ? undefined : openBag();
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+  keys[e.code] = true;
+  if (e.code === 'KeyF' && !e.repeat) useHand();
+  if (e.code === 'KeyR' && !e.repeat) raiseShield();
+  if (e.code === 'KeyC' && !e.repeat) setCreative(!creative);
+  if (e.code === 'Space' && !e.repeat) tapJump();
+  const n = Number(e.key);
+  if (n >= 1 && n <= bar.length) { picked = n - 1; showBag(); }
+});
+addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyF' || e.code === 'KeyR') blocking = false; });
+let lastScroll = 0;
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  if (!playing || inBag || !e.deltaY || performance.now() - lastScroll < 70) return;
+  lastScroll = performance.now();
+  picked = (picked + Math.sign(e.deltaY) + bar.length) % bar.length; showBag();
+}, { passive: false });
+
+function look(dx, dy, speed) {
+  player.yaw -= dx * speed;
+  player.tilt = clamp(player.tilt - dy * speed, -1.55, 1.55);
+}
+canvas.addEventListener('mousedown', e => {
+  if (!playing || inBag || usingTouch) return;
+  if (!locked() && !cannotLock) return grabMouse();
+  if (e.button === 2 || e.ctrlKey) useHand();
+  else if (blocking) return;
+  else if (e.button === 0) { swing(); digging = !attack(); dragging = true; if (!locked()) grabMouse(); }
+});
+addEventListener('mouseup', () => { if (!usingTouch) digging = dragging = blocking = false; });
+addEventListener('mousemove', e => {
+  if (playing && !inBag && !usingTouch && (locked() || dragging)) look(clamp(e.movementX, -200, 200), clamp(e.movementY, -200, 200), 0.0025);
+});
+
+// Fingers: left side walks, right side looks, digs, and builds
+const fingers = new Map();
+addEventListener('pointerdown', e => {
+  const touch = e.pointerType === 'touch';
+  if (touch !== usingTouch && e.pointerType !== 'pen') { usingTouch = touch; showHelp(); }
+});
+canvas.addEventListener('pointerdown', e => {
+  if (!playing || inBag || !usingTouch) return;
+  const box = canvas.getBoundingClientRect(), left = e.clientX < box.left + box.width * 0.4;
+  const finger = { left, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, moved: false, dug: false };
+  fingers.set(e.pointerId, finger);
+  if (!left) finger.timer = setTimeout(() => { if (!finger.moved) { finger.dug = true; digging = true; } }, 260);
+});
+addEventListener('pointermove', e => {
+  const f = fingers.get(e.pointerId);
+  if (!f || !playing || inBag) return;
+  const unit = canvas.clientHeight;
+  if (f.left) {
+    stick.x = clamp((e.clientX - f.x0) / (unit * 0.12), -1, 1); stick.y = clamp((e.clientY - f.y0) / (unit * 0.12), -1, 1);
+  } else {
+    if (Math.hypot(e.clientX - f.x0, e.clientY - f.y0) > unit * 0.02) f.moved = true;
+    if (f.moved) look(e.clientX - f.x, e.clientY - f.y, 3 / unit);
+  }
+  f.x = e.clientX; f.y = e.clientY;
+});
+for (const name of ['pointerup', 'pointercancel']) addEventListener(name, e => {
+  const f = fingers.get(e.pointerId);
+  if (!f) return;
+  fingers.delete(e.pointerId); clearTimeout(f.timer);
+  if (f.left) stick.x = stick.y = 0;
+  else { if (f.dug) digging = false; else if (!f.moved && playing && !inBag && name === 'pointerup') { if (!attack()) build(); } }
+});
+$('guard').addEventListener('pointerdown', raiseShield);
+for (const name of ['pointerup', 'pointercancel', 'pointerleave']) $('guard').addEventListener(name, () => blocking = false);
+$('jump').addEventListener('pointerdown', () => { jumpHeld = true; tapJump(); });
+for (const name of ['pointerup', 'pointercancel', 'pointerleave']) $('jump').addEventListener(name, () => jumpHeld = false);
+
+/* ===== DRAW EVERYTHING ===== */
+const DAY_SKY = [0.45, 0.76, 0.98], NIGHT_SKY = [0.07, 0.06, 0.2], SUNSET_SKY = [0.98, 0.6, 0.35];
+function draw() {
+  const sharp = Math.min(devicePixelRatio || 1, 2), w = Math.round(canvas.clientWidth * sharp), h = Math.round(canvas.clientHeight * sharp);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  gl.viewport(0, 0, w, h);
+
+  const angle = clock * Math.PI * 2, sunUp = Math.sin(angle);
+  const day = clamp(sunUp * 3 + 0.5, 0, 1), sunset = clamp(1 - Math.abs(sunUp) * 4, 0, 1) * 0.6;
+  let sky = DAY_SKY.map((c, i) => mix(mix(NIGHT_SKY[i], c, day), SUNSET_SKY[i], sunset));
+  const eye = eyeOf();
+  const underMilk = isMilky(getBlock(...eye.map(Math.floor))) && eye[1] < MILK_LEVEL + 0.88;
+  const inFondue = getBlock(...eye.map(Math.floor)) === FONDUE;
+  if (place) sky = inFondue ? [1, 0.6, 0.1] : place === 2 ? [0.12, 0.05, 0.16] : [0.3, 0.09, 0.05];
+  if (underMilk) sky = [0.93, 0.92, 0.87].map(c => c * mix(0.4, 1, day));
+
+  gl.clearColor(...sky, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.uniformMatrix4fv(uniform.uCamera, false, cameraMatrix(eye));
+  gl.uniform3fv(uniform.uEye, eye); gl.uniform3fv(uniform.uSky, sky);
+  gl.uniform1f(uniform.uDay, place ? 3.6 : mix(0.36, 1, day));   // the Fondue World glows a little everywhere
+  gl.uniform1f(uniform.uSee, 1);
+
+  // The sun is a golden cheese and the moon is a plain one
+  if (!underMilk && !place) {
+    gl.uniform1f(uniform.uFogStart, 900); gl.uniform1f(uniform.uFogEnd, 1000);
+    const list = [], cx = Math.cos(angle) * 100, cy = sunUp * 100;
+    addBox(list, [eye[0] + cx, eye[1] + cy, eye[2] - 30], [0, 0, 0], [15, 15, 15], 0, 9, 2);
+    addBox(list, [eye[0] - cx, eye[1] - cy, eye[2] + 30], [0, 0, 0], [11, 11, 11], 0, 15, 2);
+    drawMoving(list); gl.clear(gl.DEPTH_BUFFER_BIT);
+  }
+  gl.uniform1f(uniform.uFogStart, underMilk || inFondue ? 0 : place ? 20 : 45); gl.uniform1f(uniform.uFogEnd, inFondue ? 2 : underMilk ? 9 : place ? 70 : 95);
+
+  // Pieces you just changed are redrawn right away. Pieces where only the light changed take turns
+  let turns = 2;
+  for (const c of chunks) { if (c.old === 2 || c.old && turns-- > 0) buildChunk(c); drawShape(c.solid, c.solidCount); }
+  const list = [];
+  for (const m of mice) drawMouse(list, m);
+  for (const m of monsters) drawMonster(list, m);
+  for (const w of wheels) { addBox(list, [w.x, w.y, w.z], [0, 0, 0], [0.3, 0.8, 0.8], Math.atan2(w.vx, w.vz), 38, 2); addBox(list, [w.x, w.y, w.z], [0, 0, 0], [0.34, 0.6, 0.6], Math.atan2(w.vx, w.vz), 39, 2); }
+  for (const b of bits) addBox(list, [b.x, b.y, b.z], [0, 0, 0], [0.11, 0.11, 0.11], b.life * 9, b.pic, b.pic === 9 ? 2 : 1);
+  drawMoving(list);
+
+  if (target && playing) {
+    const lines = [], g = 0.004;
+    const point = v => lines.push(...v.map((n, a) => target.at[a] + n + (n === 0 ? -g : n === 1 ? g : 0)), picX(14, 0.5), 0.5, 1, 0);
+    // Cut the block into 8 little cubes, and draw only the edges where the shape turns a corner
+    const boxes = isPart(getBlock(...target.at)) ? partBoxes(...target.at) : [[0, 0, 0, 1, 1, 1]];
+    const filled = v => boxes.some(q => v.every((n, a) => n > q[a] && n < q[a + 3]));
+    for (let axis = 0; axis < 3; axis++) for (const i of [0, 0.5, 1]) for (const j of [0, 0.5, 1]) for (const k of [0, 0.5]) {
+      const place = (n, p, q) => { const v = []; v[axis] = n; v[(axis + 1) % 3] = p; v[(axis + 2) % 3] = q; return v; };
+      const [a, b, c, d] = [[-1, -1], [-1, 1], [1, 1], [1, -1]].map(([p, q]) => filled(place(k + 0.25, i + p / 4, j + q / 4)));
+      if ((a + b + c + d) % 2 || a && c && !b && !d || b && d && !a && !c) { point(place(k, i, j)); point(place(k + 0.5, i, j)); }
+    }
+    drawMoving(lines, gl.LINES);
+  }
+
+  gl.enable(gl.BLEND); gl.depthMask(false); gl.uniform1f(uniform.uSee, 0.86);
+  for (const c of chunks) drawShape(c.milk, c.milkCount);
+  if (!place) drawShape(sea, seaPoints.length / 7);
+  gl.depthMask(true); gl.disable(gl.BLEND);
+}
+
+function sniff() {
+  // Point at the closest golden cheese that is still hidden
+  let best = null, bestFar = Infinity;
+  for (const g of golds) {
+    if (getBlock(...g) !== (place ? GOUDA : GOLD)) continue;
+    const far = Math.hypot(g[0] + 0.5 - player.x, g[1] - player.y, g[2] + 0.5 - player.z);
+    if (far < bestFar) { best = g; bestFar = far; }
+  }
+  const goHomeNow = portals[place] && (place === 2 || place === 1 && (!best || seen[KING_LIGHTER]));
+  if (goHomeNow) {
+    // Point at the portal once there is nothing left to find
+    best = [portals[place].x, portals[place].y, portals[place].z];
+    bestFar = Math.hypot(best[0] + 0.5 - player.x, best[1] - player.y, best[2] + 0.5 - player.z);
+  }
+  $('sniffer').hidden = !best;
+  if (!best) return;
+  const dx = best[0] + 0.5 - player.x, dz = best[2] + 0.5 - player.z, dy = best[1] - player.y;
+  const s = Math.sin(player.yaw), c = Math.cos(player.yaw);
+  $('arrow').style.transform = `rotate(${Math.atan2(dx * c - dz * s, -dx * s - dz * c)}rad)`;
+  $('smell').textContent = goHomeNow ? `Portal: ${Math.round(bestFar)} steps` : `${Math.round(bestFar)} steps${dy < -2 ? ', dig down' : dy > 3 ? ', up high' : ''}`;
+}
+
+/* ===== THE MAIN LOOP: runs about 60 times a second ===== */
+let last = performance.now(), sinceSave = 0;
+function frame(now) {
+  const dt = Math.min((now - last) / 1000, 0.1);
+  last = now;
+  if (playing && !inBag) {
+    clock = (clock + dt / DAY_SECONDS) % 1;
+    const steps = Math.ceil(dt * 60);   // small steps, so nobody falls through the floor
+    for (let i = 0; i < steps; i++) { movePlayer(dt / steps); for (const m of mice) moveMouse(m, dt / steps); for (const m of monsters) moveMouse(m, dt / steps); }
+    moveMonsters(dt); bringAnimals(dt); getHungry(dt); usePlace(dt); tickBlocks(dt);
+    for (const b of bits) { b.life -= dt; b.vy -= 12 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; }
+    bits = bits.filter(b => b.life > 0);
+    target = lookingAt();
+    dig(dt);
+    $('aim').style.setProperty('--dig', target && digTime ? clamp(digTime / BLOCKS[getBlock(...target.at)]?.dig || 0, 0, 1) : 0);
+    $('shield').classList.toggle('up', blocking);
+    sniff();
+    const king = kingNow();
+    $('boss').hidden = !king;
+    if (king) $('boss').querySelector('i').style.width = king.health / KING_HEALTH * 100 + '%';
+    if ((sinceSave += dt) > 5) { sinceSave = 0; saveGame(); }
+  } else if (!playing && !save) player.yaw += dt * 0.08;   // slowly look around behind the first menu
+  draw();
+  requestAnimationFrame(frame);
+}
+
+showHelp();
+startWorld(save);
+if (save) $('play').textContent = 'Keep Playing';
+else $('fresh').hidden = true;
+$('play').addEventListener('click', () => { save = save || {}; $('fresh').hidden = false; });
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

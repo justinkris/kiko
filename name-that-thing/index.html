@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Name That Thing</title>
+<style>
+  /* ===== LOOKS ===== */
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    background: #0b5e5a; color: #fff; min-height: 100vh; padding: 24px 16px;
+    display: flex; flex-direction: column; align-items: center; justify-content: safe center;
+    font-family: 'Arial Black', Arial, sans-serif; text-align: center;
+  }
+  section { width: 100%; max-width: 820px; display: flex; flex-direction: column; align-items: center; gap: 20px; }
+  h1 { font-size: clamp(38px, 9vw, 84px); line-height: 1.05; color: #ffd93d; text-shadow: 4px 4px 0 #063f3c; }
+  h2 { font-size: clamp(24px, 5vw, 40px); }
+  p { font-size: 20px; line-height: 1.4; }
+  button, input { font: inherit; font-size: 20px; border-radius: 16px; padding: 14px 22px; border: 4px solid #fff; }
+  button { cursor: pointer; background: #ffd93d; color: #063f3c; }
+  button:hover { background: #fff; }
+  button:focus-visible, input:focus-visible { outline: 5px solid #ff9f68; outline-offset: 2px; }
+  button.quiet { background: transparent; color: #fff; }
+  button.quiet:hover { background: #063f3c; }
+  #cats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; width: 100%; }
+  #cats button { padding: 18px 10px; }
+  #cats span { display: block; font-size: 52px; line-height: 1.2; }
+  .top { display: flex; justify-content: space-between; align-items: center; width: 100%; gap: 10px; }
+  .top p { font-size: 18px; }
+  #pic { background: #fff; border-radius: 28px; width: 100%; height: min(46vh, 440px); padding: 14px; object-fit: contain; }
+  #clues { list-style: none; width: 100%; display: grid; gap: 10px; }
+  #clues li { background: #063f3c; border-radius: 14px; padding: 12px 16px; font-size: 19px; line-height: 1.4; font-family: Arial, sans-serif; font-weight: bold; }
+  #clues li.letters { font-family: 'Courier New', monospace; font-size: 25px; white-space: pre-wrap; }
+  form { display: flex; flex-wrap: wrap; gap: 12px; width: 100%; }
+  input { flex: 1 1 240px; min-width: 0; color: #063f3c; }
+  .row { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+  #msg { min-height: 30px; font-size: 24px; color: #ffd93d; }
+</style>
+</head>
+<body>
+
+<section id="home">
+  <h1>Name That Thing</h1>
+  <p>Look at the picture and name the thing. No timers! Pick a category:</p>
+  <div id="cats"></div>
+</section>
+
+<section id="play" hidden>
+  <div class="top"><button class="quiet" id="back">Categories</button><p id="count"></p><p id="score"></p></div>
+  <h2 id="catName"></h2>
+  <img id="pic" alt="Mystery picture">
+  <ul id="clues" aria-live="polite"></ul>
+  <p id="msg" aria-live="polite"></p>
+  <form id="form">
+    <input id="guess" aria-label="Your guess" placeholder="What is it?" autocomplete="off" autocorrect="off" spellcheck="false">
+    <button>Guess!</button>
+  </form>
+  <div class="row">
+    <button class="quiet" id="clue">Give me a clue</button>
+    <button class="quiet" id="tell">Tell me</button>
+    <button id="next" hidden>Next thing</button>
+  </div>
+</section>
+
+<section id="end" hidden>
+  <h1 id="endTitle"></h1>
+  <h2 id="endScore"></h2>
+  <p id="best"></p>
+  <div class="row"><button id="again">Play again</button><button class="quiet" id="home2">Categories</button></div>
+</section>
+
+<a href="../index.html" style="color:#fff;margin-top:32px;font-size:16px">All games</a>
+
+<script>
+// ===== THE THINGS =====
+// To add one, copy a line: [answer, clue 1, clue 2, other answers that count...]
+// Then put its picture in the pics folder, named like the answer: 'The Lion King' is pics/lionking.jpg
+const THINGS = {
+  Movies: { icon: '🍿', list: [
+    ['The Lion King', 'A cub runs away from home and has to come back.', 'Hakuna Matata!'],
+    ['Finding Nemo', 'A worried dad crosses the whole ocean.', 'Just keep swimming!', 'Nemo'],
+    ['Frozen', 'Two sisters and one very long winter.', 'Let it go!'],
+    ['Toy Story', 'They only move when you are not looking.', 'To infinity and beyond!'],
+    ['Ratatouille', 'The best cook in Paris is very small.', 'He steers a human by pulling his hair.'],
+    ['Up', 'A grumpy man goes on a trip without leaving his house.', 'Squirrel!'],
+    ['Jurassic Park', 'A theme park goes very, very wrong.', 'The fences stopped working. Run!'],
+    ['Shrek', 'He just wants everyone out of his swamp.', 'His best friend is a talking donkey.'],
+    ['Minions', 'They are little, yellow, and love a villain.', 'Ba-na-na!'],
+    ['Home Alone', 'His family flies away and forgets someone.', 'Two burglars meet a lot of traps.'],
+    ['Kung Fu Panda', 'A noodle seller becomes a hero.', 'His name is Po.'],
+    ['Titanic', 'It is about a very big boat.', 'They really should have watched for ice.']
+  ]},
+  Companies: { icon: '🏢', list: [
+    ['Apple', 'Its logo has a bite taken out.', 'It makes the iPhone.'],
+    ["McDonald's", 'Look for the golden arches.', 'It sells the Happy Meal.', 'Maccas'],
+    ['LEGO', 'Do not step on what it makes!', 'It started in Denmark and makes bricks that click.'],
+    ['Nike', 'Its logo is called a swoosh.', 'Just do it.'],
+    ['Disney', 'It started with a mouse.', 'It has castles you can visit.', 'Walt Disney'],
+    ['Starbucks', 'There is a mermaid on the cup.', 'Grown-ups line up here for coffee.'],
+    ['Nintendo', 'It made playing cards long before video games.', 'It makes the Switch.', 'Nintendo Switch'],
+    ['Amazon', 'It shares its name with a huge river.', 'It started by selling books online.'],
+    ['Google', 'People use its name as a verb.', 'You ask it questions all day.'],
+    ['Netflix', 'It used to mail DVDs to people.', 'Tu-dum! Are you still watching?'],
+    ['IKEA', 'You have to build it yourself.', 'The store is a maze with meatballs.'],
+    ['Tesla', 'It is named after an inventor.', 'Its cars plug in.']
+  ]},
+  Books: { icon: '📚', list: [
+    ['Harry Potter', 'He lived in a cupboard under the stairs.', 'He goes to school at Hogwarts.'],
+    ['The Very Hungry Caterpillar', 'He eats through the whole week.', 'He turns into something beautiful.', 'Hungry Caterpillar'],
+    ['The Cat in the Hat', 'Two kids are bored on a rainy day.', 'Thing One and Thing Two make a mess.'],
+    ['Diary of a Wimpy Kid', 'Greg says it is a journal, not a diary.', 'Watch out for the Cheese Touch.', 'Wimpy Kid'],
+    ['Charlie and the Chocolate Factory', 'Five kids win a golden ticket.', 'Willy Wonka is in charge.', 'Willy Wonka'],
+    ["Charlotte's Web", 'A clever friend saves a pig.', 'She writes words like "Some Pig".'],
+    ['Where the Wild Things Are', 'Max gets sent to bed without supper.', 'Let the wild rumpus start!'],
+    ['Green Eggs and Ham', 'Sam-I-Am will not stop asking.', 'Would you eat them with a fox?'],
+    ['Dog Man', 'He is part police officer, part pet.', 'Petey the cat is always up to something.'],
+    ['Alice in Wonderland', 'It starts with falling down a hole.', 'Off with their heads!', "Alice's Adventures in Wonderland"],
+    ['The Lord of the Rings', 'It is a very long walk to a volcano.', 'Frodo carries something small and dangerous.'],
+    ['Captain Underpants', 'Two kids hypnotize their principal.', 'Tra-la-laaa!']
+  ]},
+  Food: { icon: '🍕', list: [
+    ['Pizza', 'It is round, but comes in a square box.', 'You cut it into triangles.'],
+    ['Sushi', 'It comes from Japan.', 'It is often wrapped in seaweed.'],
+    ['Popcorn', 'It jumps when it gets hot.', 'You eat it at the movies.'],
+    ['Ice cream', 'Eat it fast or it runs away.', 'You can get it in a cone.'],
+    ['Guacamole', 'It is green and you dip chips in it.', 'It is made of mashed avocado.', 'Guac'],
+    ['Peanut butter and jelly', 'It is a famous lunchbox sandwich.', 'One side is sticky, the other is fruity.', 'PB&J', 'PBJ', 'Peanut butter and jelly sandwich'],
+    ['Spaghetti', 'It is long and slurpy.', 'It is great with meatballs.', 'Spaghetti and meatballs'],
+    ['Pancakes', 'It comes in a stack.', 'You flip it in a pan.', 'Pancake'],
+    ['Hot dog', 'It has an animal in its name, but not inside it.', 'It goes in a long bun.'],
+    ["S'mores", 'You make it at a campfire.', 'It has a squished marshmallow.', "S'more"],
+    ['Taco', 'It is folded, and it is crunchy or soft.', 'It is best on a Tuesday.', 'Tacos'],
+    ['Donut', 'Part of it is missing on purpose.', 'It can have sprinkles.', 'Doughnut']
+  ]},
+  Animals: { icon: '🐾', list: [
+    ['Giraffe', 'Its tongue is purple-black.', 'It has a very long neck.'],
+    ['Panda', 'It eats for most of the day.', 'Its favorite food is bamboo.', 'Giant panda'],
+    ['Penguin', 'It is a bird that cannot fly.', 'It looks dressed for a wedding.'],
+    ['Octopus', 'It has three hearts.', 'It has eight arms.'],
+    ['Kangaroo', 'It cannot easily walk backwards.', 'It keeps its baby in a pouch.'],
+    ['Sloth', 'It is never in a hurry.', 'It hangs upside down in trees.'],
+    ['Chameleon', 'Its eyes can look two ways at once.', 'It can change color.'],
+    ['Platypus', 'It is a mammal that lays eggs.', 'It has a bill like a duck.'],
+    ['Bat', 'It finds its way by listening to echoes.', 'It is the only mammal that can really fly.'],
+    ['Elephant', 'It is the biggest animal on land.', 'It drinks with its trunk.'],
+    ['Zebra', 'No two look exactly the same.', 'It wears stripes every day.'],
+    ['Koala', 'People call it a bear, but it is not one.', 'It lives in Australia and eats eucalyptus.']
+  ]},
+  'Video Games': { icon: '🎮', list: [
+    ['Minecraft', 'Everything is made of blocks.', 'Watch out for creepers!'],
+    ['Super Mario', 'The hero is a jumping plumber.', 'The princess is in another castle.', 'Mario', 'Super Mario Bros', 'Super Mario Brothers'],
+    ['Fortnite', 'You jump out of a flying bus.', 'You can build walls and do silly dances.'],
+    ['Among Us', 'Someone on the ship is not your friend.', 'Red is acting sus.'],
+    ['Pac-Man', 'He never stops eating dots.', 'Four ghosts chase him around a maze.'],
+    ['Sonic the Hedgehog', 'He is blue and very fast.', 'He collects gold rings.', 'Sonic'],
+    ['Pokémon', 'You gotta catch them all.', 'Pikachu is the famous one.', 'Pikachu'],
+    ['The Legend of Zelda', 'The hero is named Link.', 'He saves a kingdom called Hyrule.', 'Zelda'],
+    ['Tetris', 'Shapes fall from the sky.', 'Fill a whole line to make it vanish.'],
+    ['Mario Kart', 'You throw bananas at your friends.', 'Everyone hates the blue shell.'],
+    ['Angry Birds', 'You use a giant slingshot.', 'Green pigs stole some eggs.'],
+    ['Rocket League', 'It is soccer with no feet.', 'The players are cars.']
+  ]}
+};
+const PER_ROUND = 8;
+
+// ===== HOW IT WORKS =====
+const $ = id => document.getElementById(id);
+let cat, round, at, stars, clueNum, done;
+
+function shuffle(a) {
+  a = a.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+function show(id) {
+  for (const s of ['home', 'play', 'end']) $(s).hidden = s !== id;
+  window.scrollTo(0, 0);
+}
+function simple(t) {
+  return t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/&/g, ' and ').replace(/^\s*(the|a|an)\s+/, '').replace(/[^a-z0-9]/g, '');
+}
+// Counts how many letters are different, so small spelling mistakes still count
+function typos(a, b) {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const now = [i];
+    for (let j = 1; j <= b.length; j++)
+      now[j] = Math.min(row[j] + 1, now[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    row = now;
+  }
+  return row[b.length];
+}
+function isRight(guess, thing) {
+  const g = simple(guess);
+  return [thing[0], ...thing.slice(3)].some(ans => {
+    const s = simple(ans);
+    return typos(g, s) <= (s.length <= 4 ? 0 : s.length <= 7 ? 1 : s.length <= 14 ? 2 : 4);
+  });
+}
+
+function start(name) {
+  cat = name;
+  const all = name === 'Mix It Up' ? Object.values(THINGS).flatMap(c => c.list) : THINGS[name].list;
+  round = shuffle(all).slice(0, PER_ROUND);
+  at = 0; stars = 0;
+  show('play'); ask();
+}
+function ask() {
+  clueNum = 0; done = false;
+  const t = round[at];
+  $('catName').textContent = cat === 'Mix It Up'
+    ? Object.keys(THINGS).find(k => THINGS[k].list.includes(t)) : cat;
+  $('count').textContent = (at + 1) + ' of ' + round.length;
+  $('score').textContent = '⭐ ' + stars;
+  $('pic').src = 'pics/' + simple(t[0]) + '.jpg';
+  $('pic').alt = 'Mystery picture';
+  $('clues').replaceChildren();
+  $('msg').textContent = '';
+  $('guess').value = '';
+  $('form').hidden = $('clue').hidden = $('tell').hidden = false;
+  $('next').hidden = true;
+  $('guess').focus();
+}
+function giveClue() {
+  const t = round[at], li = document.createElement('li');
+  clueNum++;
+  if (clueNum < 3) li.textContent = t[clueNum];
+  else {
+    li.className = 'letters';
+    li.textContent = t[0].split(' ').map(w => w[0] + w.slice(1).replace(/[\p{L}\p{N}]/gu, ' _')).join('   ');
+    $('clue').hidden = true;
+  }
+  $('clues').append(li);
+  $('guess').focus();
+}
+function finish(text) {
+  done = true;
+  $('pic').alt = round[at][0];
+  $('msg').textContent = text;
+  $('score').textContent = '⭐ ' + stars;
+  $('form').hidden = $('clue').hidden = $('tell').hidden = true;
+  $('next').hidden = false;
+  $('next').textContent = at + 1 < round.length ? 'Next thing' : 'See my score';
+  $('next').focus();
+}
+$('form').onsubmit = e => {
+  e.preventDefault();
+  if (done || !simple($('guess').value)) return;
+  if (isRight($('guess').value, round[at])) {
+    const won = Math.max(1, 3 - clueNum);
+    stars += won;
+    finish('Yes! ' + round[at][0] + '! ' + '⭐'.repeat(won));
+  } else {
+    $('msg').textContent = 'Not "' + $('guess').value.trim() + '". Try again!';
+    $('guess').select();
+  }
+};
+$('clue').onclick = giveClue;
+$('tell').onclick = () => finish('It was ' + round[at][0] + '!');
+$('next').onclick = () => {
+  if (++at < round.length) return ask();
+  const max = round.length * 3, key = 'name-that-thing-' + cat;
+  let best = stars;
+  try { best = Math.max(stars, Number(localStorage.getItem(key)) || 0); localStorage.setItem(key, best); } catch {}
+  $('endTitle').textContent = stars === max ? 'Perfect!' : stars >= max * 0.6 ? 'Super namer!' : 'Nice naming!';
+  $('endScore').textContent = '⭐ ' + stars + ' out of ' + max;
+  $('best').textContent = 'Your best in ' + cat + ': ' + best;
+  show('end'); $('again').focus();
+};
+$('again').onclick = () => start(cat);
+$('back').onclick = $('home2').onclick = () => show('home');
+
+for (const [name, icon] of [...Object.entries(THINGS).map(([k, c]) => [k, c.icon]), ['Mix It Up', '🎲']]) {
+  const b = document.createElement('button'), s = document.createElement('span');
+  s.textContent = icon; b.append(s, name); b.onclick = () => start(name);
+  $('cats').append(b);
+}
+</script>
+</body>
+</html>

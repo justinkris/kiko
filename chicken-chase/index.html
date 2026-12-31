@@ -1,0 +1,1248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chicken Chase</title>
+<style>
+  /* ===== LOOKS: colors, sizes, and where things go ===== */
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #14213d; color: #fff; height: 100vh; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Arial Black', Arial, sans-serif;
+    user-select: none; -webkit-user-select: none; touch-action: none;
+  }
+
+  /* The game is always a 16:9 box that fits the window */
+  #game { position: relative; width: min(100vw, 177.78vh); aspect-ratio: 16 / 9; overflow: hidden; container-type: size; }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  #hud { position: absolute; top: 2cqh; left: 2cqw; right: 2cqw; display: flex; justify-content: space-between; pointer-events: none; }
+  #hud div { background: rgba(0,0,0,0.55); border-radius: 1.5cqh; padding: 1cqh 2cqw; font-size: 4cqh; }
+
+  #big-text {
+    position: absolute; inset: 0 0 25% 0; display: flex; align-items: center; justify-content: center;
+    font-size: 26cqh; color: #ffd93d; text-shadow: 0.8cqh 0.8cqh 0 #5a2d0c; pointer-events: none;
+  }
+
+  #menu {
+    position: absolute; inset: 0; background: rgba(10,15,40,0.72);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3cqh; text-align: center;
+  }
+  #menu[hidden], #menu [hidden] { display: none; }
+  h1 { font-size: 13cqh; line-height: 1.1; color: #ffd93d; text-shadow: 0.7cqh 0.7cqh 0 #c1121f; }
+  #message { font-size: 4cqh; }
+  #cheer { position: absolute; top: 2cqh; background: #ffd93d; color: #222; font-size: 4cqh; padding: 1cqh 3cqw; border-radius: 2cqh; }
+  #badges { display: flex; flex-wrap: wrap; justify-content: center; gap: 1.5cqh; }
+  #badges p { font-size: 2.8cqh; background: rgba(0,0,0,0.5); padding: 1cqh 1.5cqw; border-radius: 2cqh; }
+  #badges .won { background: #ffd93d; color: #222; }
+  #colors { display: flex; gap: 2cqw; }
+  #colors button { width: 11cqh; height: 11cqh; border-radius: 50%; border: 1cqh solid transparent; cursor: pointer; }
+  #colors button[aria-pressed="true"] { border-color: #fff; }
+  #buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 2.5cqh; max-width: 94cqw; }
+  #buttons button, .skill button {
+    font-family: inherit; font-size: 5cqh; color: #fff; background: #1f6fd1; cursor: pointer;
+    border: 0.7cqh solid #fff; border-radius: 2.5cqh; padding: 1.3cqh 3cqw;
+  }
+  #buttons button:first-child { background: #23863a; }
+
+  /* The garage */
+  #skills { display: flex; gap: 1.5cqw; }
+  .skill { width: 21cqw; background: rgba(0,0,0,0.5); border-radius: 2cqh; padding: 2cqh 1cqw; }
+  .skill h2 { font-size: 4cqh; color: #ffd93d; }
+  .skill p { font-size: 2.5cqh; margin: 1cqh 0; }
+  .skill .level { font-size: 4.5cqh; letter-spacing: 0.4cqw; color: #ffd93d; }
+  .skill button { font-size: 3.4cqh; padding: 1cqh 1.5cqw; background: #23863a; }
+  .skill button:disabled { background: #555; border-color: #999; cursor: default; transform: none; }
+
+  /* The dressing room */
+  #dressing { display: flex; align-items: center; gap: 3cqw; }
+  #mirror { width: 46cqh; height: 50cqh; border: 1cqh solid #ffd93d; border-radius: 3cqh; }
+  .clothes { display: flex; align-items: center; gap: 1cqw; margin: 1.6cqh 0; background: rgba(0,0,0,0.5); border-radius: 2cqh; padding: 1cqh 1cqw; }
+  .clothes h2 { width: 12cqw; font-size: 3.4cqh; color: #ffd93d; text-align: left; }
+  .clothes p { width: 16cqw; font-size: 3cqh; line-height: 1.25; }
+  .clothes button { width: 8cqh; height: 8cqh; font: inherit; font-size: 4cqh; color: #fff; background: #1f6fd1; border: 0.6cqh solid #fff; border-radius: 2cqh; cursor: pointer; }
+  .clothes .buy { width: 14cqw; font-size: 3cqh; background: #23863a; }
+  .clothes .buy:disabled { background: #555; border-color: #999; cursor: default; transform: none; }
+
+  /* The championship table */
+  #table { border-collapse: collapse; font-size: 3.6cqh; background: rgba(0,0,0,0.5); }
+  #table td { padding: 0.7cqh 2cqw; text-align: left; }
+  #table td:last-child { text-align: right; }
+  #table .me { background: #ffd93d; color: #222; }
+  .dot { display: inline-block; width: 2.8cqh; height: 2.8cqh; border-radius: 50%; border: 0.3cqh solid #fff; margin-right: 1cqw; }
+
+  button:hover { transform: scale(1.06); }
+  button:focus-visible { outline: 0.6cqh solid #ffd93d; outline-offset: 0.4cqh; }
+  #help { font-size: 2.8cqh; opacity: 0.9; }
+</style>
+</head>
+<body>
+  <div id="game">
+    <canvas id="canvas" width="1280" height="720"></canvas>
+    <div id="hud">
+      <div id="hud-place"></div><div id="hud-lap"></div><div id="hud-time"></div><div id="hud-speed"></div>
+    </div>
+    <div id="big-text"></div>
+    <div id="menu">
+      <p id="cheer" role="status" hidden></p>
+      <h1 id="menu-title">Chicken Chase</h1>
+      <p id="message"></p>
+      <div id="colors"></div>
+      <div id="extra"></div>
+      <div id="buttons"></div>
+      <p id="help">Arrow keys or WASD to drive &nbsp;•&nbsp; M for sound &nbsp;•&nbsp; Esc for menu<br>On a tablet: hold the left or right side to steer</p>
+    </div>
+  </div>
+
+<script>
+  /* ===== EASY THINGS TO CHANGE ===== */
+  const LAPS = 3;              // laps in a quick race
+  const CUP_LAPS = 2;          // laps in each championship race
+  const PRACTICE_TIME = 60;    // seconds in the practice arena
+  const TOP_SPEED = 9000;      // bigger = faster car
+  const STEERING = 2.2;        // bigger = turns quicker
+  const WORLDS_TROPHIES = 10;  // trophies you need to get into the World Championship
+  const GALAXY_WORLD_WINS = 10; // world wins you need to get into the Galaxy Championship
+  const LEGEND_WINS = 10;      // galaxy wins to get the Galaxy Legend achievement
+  const GALAXY_LAPS = 3;       // laps in each Galaxy race (more than the others because rockets are so fast)
+  const ROCKET_BOOST = 1.8;    // how much faster rockets fly than cars drive
+  const ROCKET_KPH = 100000;   // what the speedometer says at full speed in space (before upgrades and boosts)
+  const RING_BOOST = 1.4;      // how much faster you go after flying through a boost ring in space
+  const RING_TIME = 1;         // how many seconds the boost lasts
+  const RING_AIM = 0.35;       // how often the other racers aim for a ring (1 = every time)
+  const WINS_IN_A_ROW = 30;    // first places in a row to get the Unstoppable achievement
+  const HILLS = 1;             // 0 = flat, 2 = giant hills
+
+  const CAR_COLORS = { red: '#e63946', blue: '#2f7bff', green: '#2ec45a', purple: '#a04dff' };
+
+  // The other racers. speed: 1 is as fast as you, 0.5 is half as fast.
+  // animal can be fox, bunny, pig, frog, or cat. face is the little picture in the points table.
+  const RACERS = [
+    { name: 'Blaze', animal: 'fox', face: '🦊', color: '#ff9f1c', speed: 0.94 },
+    { name: 'Ghost', animal: 'bunny', face: '🐰', color: '#ffffff', speed: 0.91 },
+    { name: 'Bubbles', animal: 'pig', face: '🐷', color: '#ff70b8', speed: 0.88 },
+    { name: 'Splash', animal: 'frog', face: '🐸', color: '#26c6da', speed: 0.85 },
+    { name: 'Shadow', animal: 'cat', face: '🐱', color: '#3b3b4f', speed: 0.80 },
+  ];
+
+  // The tracks. road is made piece by piece: [how long, how bendy]. Minus bends left, plus bends right.
+  // racers: how fast the other cars are in the championship (bigger = harder)
+  const TRACKS = [
+    { name: 'Green Hills', racers: 0.98, sky: ['#3aa0e8', '#cdeeff'], sun: '#ffe066', mountains: '#7fb7a3',
+      ground: ['#5cb85c', '#51a851'], plant: 'tree', leaves: ['#2c7a34', '#389146'],
+      road: [[140, 0], [130, 4], [70, 0], [150, -5], [60, 0], [110, 6], [110, -6], [120, 0], [170, 4], [140, -4]] },
+    { name: 'Hot Desert', racers: 1.01, sky: ['#ff9a4d', '#ffe9b8'], sun: '#fff3b0', mountains: '#c9824f',
+      ground: ['#e8bf74', '#deb265'], plant: 'cactus', leaves: ['#3c8a4a', '#3c8a4a'],
+      road: [[200, 0], [160, 5], [160, 3], [80, 0], [120, -7], [120, 7], [160, 0], [180, -5]] },
+    { name: 'Snowy Peaks', racers: 1.04, sky: ['#6fa8dc', '#eef6ff'], sun: '#ffffff', mountains: '#a9bfd6',
+      ground: ['#f4f9ff', '#e3edf8'], plant: 'tree', leaves: ['#b8d4e8', '#ffffff'],
+      road: [[100, 0], [120, -6], [120, 6], [120, -6], [90, 0], [200, 5], [90, 0], [140, 7], [140, -7], [80, 0]] },
+    { name: 'Midnight Final', racers: 1.07, sky: ['#0b1033', '#5a3d8c'], sun: '#f5f3d7', mountains: '#2d2a5e',
+      ground: ['#23454a', '#1d3b40'], plant: 'tree', leaves: ['#7a2fd0', '#ff4fd8'],
+      road: [[120, 0], [140, 7], [100, -7], [100, 7], [80, 0], [180, -6], [120, 0], [160, 6], [100, -8], [140, 0]] },
+  ];
+  // The World Championship! These racers are so fast you need a car with almost every upgrade.
+  // f1: true means everybody drives an F1 car.
+  const WORLD_TRACKS = [
+    { name: 'Amazon Jungle', racers: 1.17, f1: true, sky: ['#2a9d8f', '#d8f3a5'], sun: '#fff3b0', mountains: '#3f7d58',
+      ground: ['#2f8f46', '#297f3d'], plant: 'tree', leaves: ['#14532d', '#65a30d'],
+      road: [[120, 0], [130, 7], [110, -8], [80, 0], [150, 6], [120, -7], [120, 0], [100, 8], [100, -8], [110, 0]] },
+    { name: 'Sahara Sands', racers: 1.18, f1: true, sky: ['#e85d3a', '#ffd9a0'], sun: '#fff7d6', mountains: '#a8552f',
+      ground: ['#e3a857', '#d89a48'], plant: 'cactus', leaves: ['#2f6b3a', '#2f6b3a'],
+      road: [[180, 0], [140, -8], [140, 8], [100, 0], [200, 7], [90, 0], [160, -8], [130, 0]] },
+    { name: 'Antarctic Ice', racers: 1.19, f1: true, sky: ['#1b4f8a', '#a8f0e0'], sun: '#ffffff', mountains: '#8fc3e0',
+      ground: ['#e6f7ff', '#cfeaf7'], plant: 'flag', leaves: ['#e63946', '#2f7bff'],
+      road: [[100, 0], [110, 8], [110, -8], [110, 8], [100, 0], [180, -7], [90, 0], [130, 9], [130, -9], [90, 0]] },
+    { name: 'World Final', racers: 1.20, f1: true, sky: ['#1a0526', '#d6336c'], sun: '#ffd93d', mountains: '#4a1259',
+      ground: ['#3b2a5c', '#33234f'], plant: 'flag', leaves: ['#ffd93d', '#26c6da'],
+      road: [[120, 0], [130, -8], [100, 9], [100, -9], [90, 0], [180, 8], [110, 0], [120, -9], [120, 9], [130, 0]] },
+  ];
+  // The Galaxy Championship! space: true means no road, and everybody flies a rocket.
+  // asteroids: the dark and light color of the asteroids that show you the way.
+  const GALAXY_TRACKS = [
+    { name: 'Moon Orbit', racers: 1.20, space: true, sky: ['#05060f', '#1c2140'], nebula: '#4263eb', planet: { color: '#ced4da', spots: '#adb5bd' },
+      asteroids: ['#737786', '#a3a7b5'],
+      road: [[140, 0], [130, 7], [120, -8], [90, 0], [150, 8], [110, -8], [120, 0], [140, 6], [110, 0]] },
+    { name: 'Mars Flyby', racers: 1.205, space: true, sky: ['#0d0408', '#3d1220'], nebula: '#e8590c', planet: { color: '#d9552b', spots: '#a83c1b' },
+      asteroids: ['#8f3b25', '#c2603f'],
+      road: [[160, 0], [150, -9], [130, 9], [100, 0], [170, 7], [100, -9], [130, 0], [120, 8], [90, 0]] },
+    { name: "Saturn's Rings", racers: 1.21, space: true, sky: ['#0a0620', '#2e1a5e'], nebula: '#9775fa', planet: { color: '#f5c56b', ring: '#ffe8b8' },
+      plant: 'crystal', leaves: ['#5ce1e6', '#c5f6fa'], asteroids: ['#a07c45', '#d9b878'],
+      road: [[100, 0], [220, 8], [90, 0], [120, -9], [120, 9], [110, 0], [200, -8], [140, 0]] },
+    { name: 'Galaxy Final', racers: 1.215, space: true, sky: ['#02010a', '#2a0a4d'], nebula: '#d6336c', planet: { color: '#b14dff', ring: '#5ce1e6' },
+      plant: 'crystal', leaves: ['#d6336c', '#ffb3d9'], asteroids: ['#5f4b9e', '#9580d6'],
+      road: [[120, 0], [120, 9], [110, -9], [110, 9], [90, 0], [180, -8], [100, 0], [120, 10], [120, -10], [120, 0]] },
+  ];
+  // All the championships. Progress is saved as save.cup, save.world, and save.galaxy.
+  // wins: where your wins are counted. needs and amount: what you must win first to get in.
+  const CUPS = {
+    cup:    { title: 'Championship', tracks: TRACKS, wins: 'trophies',
+              champion: '🏆 CHAMPION! 🏆', cheer: 'You won the championship!', lost: ' in the cup!', tip: 'Upgrade your car and try again!' },
+    world:  { title: 'World Championship', tracks: WORLD_TRACKS, wins: 'worldWins', needs: 'trophies', amount: WORLDS_TROPHIES, button: '🌍 Worlds',
+              champion: '🌍 WORLD CHAMPION!', cheer: 'You are the fastest racer on Earth!', lost: ' in the world!', tip: 'Max out your car and try again!' },
+    galaxy: { title: 'Galaxy Championship', tracks: GALAXY_TRACKS, wins: 'galaxyWins', needs: 'worldWins', amount: GALAXY_WORLD_WINS, button: '🚀 Galaxy',
+              champion: 'GALAXY CHAMPION!', cheer: '🚀 You are the fastest racer in the whole galaxy! 🚀', lost: ' in the galaxy!', tip: 'So close to the stars! Try again!' },
+  };
+  const ARENA = { name: 'Practice Arena', sky: ['#5b3fc4', '#ffb3d9'], sun: '#ffe066', mountains: '#8a6bd1',
+    ground: ['#3fae8f', '#38a082'], plant: 'flag', leaves: ['#ffd93d', '#ff5d5d'],
+    road: [[200, 0], [160, 3], [160, 0], [160, -3], [160, 0], [180, 4], [180, -4]] };
+
+  // Car upgrades you can buy in the garage with skill points
+  const MAX_LEVEL = 5;
+  const UPGRADES = {
+    speed:    { name: 'Top Speed', about: 'Go faster on the road' },
+    engine:   { name: 'Engine',    about: 'Get up to speed quicker' },
+    steering: { name: 'Steering',  about: 'Turn better, slide less' },
+    tires:    { name: 'Tires',     about: 'Slow down less on grass' },
+  };
+  const priceOf = level => 10 * (level + 1);      // 10 for the first one, then 20, 30...
+
+  // Clothes for your chicken in the dressing room.
+  // price: how many skill points it costs. No price means it's free!
+  const CLOTHES = {
+    hat: { name: 'Hat', choices: [
+      { name: 'No hat' }, { name: 'Party hat', price: 15 }, { name: 'Cap', price: 20 }, { name: 'Cowboy hat', price: 40 }, { name: 'Top hat', price: 50 },
+      { name: 'Wizard hat', price: 75 }, { name: 'Crown', price: 150 },
+    ] },
+    glasses: { name: 'Glasses', choices: [
+      { name: 'No glasses' }, { name: 'Cool shades', price: 25 }, { name: 'Round glasses', price: 15 }, { name: 'Star glasses', price: 60 },
+    ] },
+    neck: { name: 'Neck', choices: [
+      { name: 'Nothing' }, { name: 'Scarf', price: 15 }, { name: 'Bow tie', price: 20 }, { name: 'Super cape', price: 100 }, { name: 'Gold medal', price: 120 },
+    ] },
+    feathers: { name: 'Feathers', choices: [
+      { name: 'White', color: '#ffffff' }, { name: 'Yellow', color: '#ffe169', price: 10 }, { name: 'Brown', color: '#b5763f', price: 10 },
+      { name: 'Pink', color: '#ff9ecb', price: 20 }, { name: 'Blue', color: '#7cc4ff', price: 20 }, { name: 'Solid gold', color: '#ffb700', price: 200 },
+    ] },
+  };
+
+  // What you get for 1st, 2nd, 3rd, 4th, 5th, and 6th place
+  const CUP_POINTS = [10, 8, 6, 4, 2, 1];
+  const RACE_SKILL = [30, 24, 18, 14, 10, 8];
+
+  /* ===== SAVED STUFF: skill points, upgrades, trophies, and the championship ===== */
+  // The game used to be called "new-game", so bring over anything saved under the old name
+  for (const end of ['save', 'best', 'best-practice']) {
+    const old = localStorage.getItem('new-game-' + end);
+    if (old !== null && localStorage.getItem('chicken-chase-' + end) === null) localStorage.setItem('chicken-chase-' + end, old);
+  }
+  const save = {
+    skill: 0, trophies: 0, worldWins: 0, galaxyWins: 0, winsInARow: 0, unstoppable: false, color: 'red', cup: null, world: null, galaxy: null,
+    ...JSON.parse(localStorage.getItem('chicken-chase-save') || '{}'),
+  };
+  save.upgrades = { speed: 0, engine: 0, steering: 0, tires: 0, ...save.upgrades };
+  save.outfit = { hat: 'No hat', glasses: 'No glasses', neck: 'Nothing', feathers: 'White', ...save.outfit };
+  save.owned = save.owned || Object.values(save.outfit);     // clothes you've bought (you keep what you had on)
+  const saveGame = () => localStorage.setItem('chicken-chase-save', JSON.stringify(save));
+
+  /* ===== BUILDING THE TRACK ===== */
+  const PIECE = 200;           // length of one stripe of road
+  const ROAD = 2000;           // from the middle of the road to its edge
+  let track, bends, PIECES, LAP;
+  function loadTrack(newTrack) {
+    track = newTrack;
+    bends = [];
+    for (const [length, bend] of track.road) {
+      for (let i = 0; i < length; i++) bends.push(bend * Math.sin(Math.PI * i / length));
+    }
+    PIECES = bends.length;
+    LAP = PIECES * PIECE;
+  }
+  const wrap = i => ((i % PIECES) + PIECES) % PIECES;
+  const bendAt = z => bends[wrap(Math.floor(z / PIECE))];
+  const heightAt = z => {
+    const turn = 2 * Math.PI * z / LAP;
+    return HILLS * (1400 * Math.sin(turn * 3) + 700 * Math.sin(turn * 7));
+  };
+
+  /* ===== THE RACE ===== */
+  const $ = id => document.getElementById(id);
+  const canvas = $('canvas'), ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  const keys = {};
+  let state = 'menu';          // menu, countdown, race, or finished
+  let mode = 'quick';          // quick, cup, world, galaxy, or practice
+  let laps = LAPS;
+  let me, racers, clock, countdown, bump;
+  let rush = 0;                // slides from 0 to 1 when you hit a boost ring, to pull the camera back
+  let items = [], stars = 0, streak = 0, bonus = 0;     // for the practice arena
+
+  // z = how far along the track, x = side to side (-1 is the left edge, 1 is the right edge)
+  function setUpRace() {
+    me = { x: 0, z: -2900, speed: 0, turbo: 0, color: CAR_COLORS[save.color] };
+    items = []; stars = 0; streak = 0; bonus = 0;
+    // In the championship, racers have good days and bad days
+    const power = () => CUPS[mode] ? track.racers + Math.random() * 0.04 - 0.02 : 1;
+    racers = mode === 'practice' ? [] : RACERS.map((r, i) => ({
+      name: r.name, color: r.color, animal: r.animal, top: r.speed * power() * TOP_SPEED, speed: 0, turbo: 0,
+      lane: i % 2 ? 0.55 : -0.55, x: i % 2 ? 0.55 : -0.55, z: -400 - i * 450,
+    }));
+    clock = 0; countdown = 3; bump = 0; rush = 0;
+  }
+
+  // Rows of 5 stars in one lane, with a cone in another lane
+  function putOutStars() {
+    const lanes = [-0.6, 0, 0.6];
+    let lane = 1;
+    for (let z = 4000; z < TOP_SPEED * 1.2 * PRACTICE_TIME; z += 13000) {
+      for (let i = 0; i < 5; i++) items.push({ kind: 'star', x: lanes[lane], z: z + i * 1800 });
+      const coneLane = (lane + 1 + Math.floor(Math.random() * 2)) % 3;
+      items.push({ kind: 'cone', x: lanes[coneLane], z: z + 3600 });
+      lane = lane === 1 ? (Math.random() < 0.5 ? 0 : 2) : 1;
+      items.push({ kind: 'cone', x: lanes[(lane + 1) % 3], z: z + 10500 });
+    }
+  }
+
+  function start(newMode, newTrack, newLaps) {
+    mode = newMode; laps = newLaps;
+    loadTrack(newTrack);
+    setUpRace();
+    if (mode === 'practice') putOutStars();
+    state = 'countdown';
+    $('menu').hidden = true;
+    document.activeElement.blur();
+    startSound();
+    beep(440);
+  }
+  const startQuick = () => start('quick', TRACKS[0], LAPS);
+  const startPractice = () => start('practice', ARENA, Infinity);
+  const startCupRace = which => start(which, CUPS[which].tracks[save[which].race], which === 'galaxy' ? GALAXY_LAPS : CUP_LAPS);
+
+  const myPlace = () => 1 + racers.filter(r => r.z > me.z).length;
+  const placeName = n => n + (['', 'st', 'nd', 'rd'][n] || 'th');
+  const niceTime = t => Math.floor(t / 60) + ':' + (t % 60).toFixed(1).padStart(4, '0');
+
+  /* ===== ACHIEVEMENTS =====
+     Unstoppable: lots of first places in a row (practice doesn't count)
+     Galaxy Legend: lots of Galaxy Championship wins */
+  let cheer = '';              // a message for the top of the next menu
+  let earned = [];             // achievements you got in the race that just ended
+  function earn(name, why) {
+    earned.push(name);
+    cheer = earned.length > 1 ? `🏅 ACHIEVEMENTS: ${earned.join(' + ')}!` : `🏅 ACHIEVEMENT: ${name}! ${why}`;
+    if (earned.length === 1) [523, 659, 784, 1046].forEach((note, i) => setTimeout(() => beep(note, 0.4), 700 + i * 180));
+  }
+  function countWin(place) {
+    save.winsInARow = place === 1 ? save.winsInARow + 1 : 0;
+    if (save.winsInARow >= WINS_IN_A_ROW && !save.unstoppable) {
+      save.unstoppable = true;
+      earn('UNSTOPPABLE', `${WINS_IN_A_ROW} wins in a row!`);
+    } else if (save.winsInARow > 1) cheer = `🔥 ${save.winsInARow} wins in a row!`;
+  }
+  function makeBadges() {
+    const row = document.createElement('div');
+    row.id = 'badges';
+    const add = (won, name, wins, goal, what) => {
+      const badge = document.createElement('p');
+      badge.className = won ? 'won' : '';
+      badge.textContent = won ? `🏅 ${name}! ${goal} ${what}!` : `🔒 ${name}: ${wins} of ${goal} ${what}`;
+      row.append(badge);
+    };
+    add(save.unstoppable, 'Unstoppable', save.winsInARow, WINS_IN_A_ROW, 'wins in a row');
+    if (cupOpen('galaxy')) add(save.galaxyWins >= LEGEND_WINS, 'Galaxy Legend', save.galaxyWins, LEGEND_WINS, 'galaxy wins');
+    return row;
+  }
+
+  function finishRace() {
+    state = 'finished';
+    const place = myPlace(), prize = RACE_SKILL[place - 1];
+    save.skill += prize;
+    countWin(place);
+    beep(place === 1 ? 1046 : 660, 0.6);
+    if (CUPS[mode]) return finishCupRace(place, prize);
+    saveGame();
+
+    const best = Number(localStorage.getItem('chicken-chase-best')) || Infinity;
+    let message = 'Your time: ' + niceTime(clock);
+    if (clock < best) {
+      localStorage.setItem('chicken-chase-best', clock);
+      message += ' - NEW BEST!';
+    } else message += ' - Best: ' + niceTime(best);
+    showMenu(place === 1 ? 'YOU WIN!' : placeName(place) + ' place!', message + ` • +${prize} skill points`,
+      { 'RACE AGAIN!': startQuick, 'Garage': showGarage, 'Menu': showHome });
+  }
+
+  function finishPractice() {
+    state = 'finished';
+    const best = Number(localStorage.getItem('chicken-chase-best-practice')) || 0;
+    const total = stars + bonus;
+    if (total > best) localStorage.setItem('chicken-chase-best-practice', total);
+    save.skill += total;
+    saveGame();
+    beep(1046, 0.6);
+    showMenu(`+${total} skill!`, `${stars} stars + ${bonus} streak bonus` + (total > best ? ' - NEW BEST!' : ` - Best: ${best}`),
+      { 'Garage': showGarage, 'Practice again': startPractice, 'Menu': showHome });
+  }
+
+  /* ===== THE CHAMPIONSHIP ===== */
+  const cupOpen = which => !CUPS[which].needs || save[CUPS[which].needs] >= CUPS[which].amount;
+
+  function finishCupRace(place, prize) {
+    const which = mode, { tracks, wins, champion, cheer, lost, tip } = CUPS[which], cup = save[which];
+    [...racers, me].sort((a, b) => b.z - a.z).forEach((car, i) => {
+      const name = car === me ? 'You' : car.name;
+      cup.points[name] = (cup.points[name] || 0) + CUP_POINTS[i];
+    });
+    cup.race++;
+    const table = cupTable(cup);
+    if (cup.race < tracks.length) {
+      saveGame();
+      return showMenu(placeName(place) + ' place!', `+${prize} skill points • Next: ${tracks[cup.race].name}`,
+        { 'NEXT RACE!': () => startCupRace(which), 'Garage': showGarage, 'Menu': showHome }, table);
+    }
+    // That was the last race! If points are tied, you get the better place.
+    const cupPlace = 1 + Object.entries(cup.points).filter(([name, p]) => name !== 'You' && p > cup.points.You).length;
+    const won = cupPlace === 1, wasOpen = Object.keys(CUPS).filter(cupOpen);
+    if (won) save[wins]++;
+    if (won && which === 'galaxy' && save.galaxyWins === LEGEND_WINS) earn('GALAXY LEGEND', `${LEGEND_WINS} galaxy wins!`);
+    save[which] = null;
+    saveGame();
+    const after = { 'Garage': showGarage, 'Menu': showHome };
+    const next = Object.keys(CUPS).find(id => cupOpen(id) && !wasOpen.includes(id));     // did we just unlock one?
+    if (next) {
+      const { title, amount } = CUPS[next];
+      return showMenu(champion, `${amount} ${which === 'cup' ? 'trophies' : 'world wins'}! You made it to the ${title}!`,
+        { [next === 'galaxy' ? 'BLAST OFF!' : 'GO TO WORLDS!']: () => showCup(next), ...after }, table);
+    }
+    showMenu(won ? champion : placeName(cupPlace) + lost, won ? cheer : tip,
+      { 'Race it again': () => showCup(which), ...after }, table);
+  }
+
+  function cupTable(cup) {
+    const drivers = [{ name: 'You', face: '🐔', color: CAR_COLORS[save.color] }, ...RACERS]
+      .map(d => ({ ...d, points: cup.points[d.name] || 0 }))
+      .sort((a, b) => b.points - a.points);
+    const table = document.createElement('table');
+    table.id = 'table';
+    drivers.forEach((d, i) => {
+      const row = table.insertRow();
+      if (d.name === 'You') row.className = 'me';
+      row.insertCell().textContent = i + 1;
+      row.insertCell().innerHTML = `<span class="dot" style="background:${d.color}"></span>${d.face} ${d.name}`;
+      row.insertCell().textContent = d.points + ' points';
+    });
+    return table;
+  }
+
+  function showCup(which) {
+    if (!save[which]) { save[which] = { race: 0, points: {} }; saveGame(); }
+    const { title, tracks } = CUPS[which], { race } = save[which];
+    showMenu(title, `Race ${race + 1} of ${tracks.length}: ${tracks[race].name}`,
+      { 'RACE!': () => startCupRace(which), 'Garage': showGarage, 'Menu': showHome }, cupTable(save[which]));
+  }
+  // Menu buttons for the championships. Each one only shows up once you've won enough to get in.
+  const cupButtons = () => Object.keys(CUPS).filter(cupOpen).map(id => [CUPS[id].button || CUPS[id].title, () => showCup(id)]);
+
+  /* ===== THE GARAGE ===== */
+  function showGarage() {
+    const skills = document.createElement('div');
+    skills.id = 'skills';
+    for (const [id, upgrade] of Object.entries(UPGRADES)) {
+      const level = save.upgrades[id], price = priceOf(level);
+      const card = document.createElement('div');
+      card.className = 'skill';
+      card.innerHTML = `<h2>${upgrade.name}</h2><p>${upgrade.about}</p>
+        <p class="level" role="img" aria-label="Level ${level} of ${MAX_LEVEL}">${'★'.repeat(level)}${'☆'.repeat(MAX_LEVEL - level)}</p>`;
+      const buy = document.createElement('button');
+      buy.textContent = level === MAX_LEVEL ? 'MAX!' : `Buy: ${price}`;
+      buy.disabled = level === MAX_LEVEL || save.skill < price;
+      buy.addEventListener('click', () => {
+        save.skill -= price;
+        save.upgrades[id]++;
+        saveGame();
+        startSound();
+        beep(880);
+        showGarage();
+      });
+      card.append(buy);
+      skills.append(card);
+    }
+    const buttons = { 'Practice': startPractice, ...Object.fromEntries(cupButtons().slice(-2)), 'Menu': showHome };
+    showMenu('Garage', `You have ${save.skill} skill points`, buttons, skills);
+    $('colors').hidden = false;
+  }
+
+  /* ===== THE DRESSING ROOM ===== */
+  let trying = null;           // what the chicken in the mirror has on, even things you haven't bought yet
+  const owns = item => !item.price || save.owned.includes(item.name);
+
+  function showDressingRoom() {
+    trying = { ...save.outfit };
+    const room = document.createElement('div'), rows = document.createElement('div');
+    room.id = 'dressing';
+    room.innerHTML = '<canvas id="mirror" width="460" height="500" role="img" aria-label="Your chicken"></canvas>';
+    const updates = [];        // one for each row, to fix its words and Buy button
+    const updateAll = () => {
+      for (const update of updates) update();
+      $('message').textContent = `You have ${save.skill} skill points`;
+    };
+    for (const [id, { name, choices }] of Object.entries(CLOTHES)) {
+      const row = document.createElement('div'), label = document.createElement('p'), buy = document.createElement('button');
+      row.className = 'clothes';
+      row.innerHTML = `<h2>${name}</h2>`;
+      label.setAttribute('aria-live', 'polite');
+      buy.className = 'buy';
+      const item = () => choices.find(c => c.name === trying[id]);
+      const wear = () => { save.outfit[id] = trying[id]; saveGame(); };
+      updates.push(() => {
+        label.textContent = item().name;
+        buy.textContent = owns(item()) ? 'Wearing' : `Buy: ${item().price}`;
+        buy.disabled = owns(item()) || save.skill < item().price;
+      });
+      buy.addEventListener('click', () => {
+        save.skill -= item().price;
+        save.owned.push(item().name);
+        wear();
+        updateAll();
+        startSound();
+        beep(1046, 0.3);
+      });
+      const arrow = (text, step) => {
+        const button = document.createElement('button');
+        button.textContent = text;
+        button.setAttribute('aria-label', (step > 0 ? 'Next ' : 'Last ') + name);
+        button.addEventListener('click', () => {
+          trying[id] = choices[(choices.indexOf(item()) + step + choices.length) % choices.length].name;
+          if (owns(item())) wear();
+          updateAll();
+          startSound();
+          beep(660, 0.1);
+        });
+        return button;
+      };
+      row.append(arrow('◀', -1), label, arrow('▶', 1), buy);
+      rows.append(row);
+    }
+    room.append(rows);
+    showMenu('Dressing Room', '', { 'Done': showHome, 'Garage': showGarage }, room);
+    updateAll();
+  }
+
+  function drawMirror(now) {
+    const mirror = $('mirror');
+    if (!mirror) return;
+    const c = mirror.getContext('2d');
+    c.fillStyle = '#5b3fc4'; c.fillRect(0, 0, 460, 500);
+    c.fillStyle = '#7d63dd'; c.beginPath(); c.arc(230, 250, 200, 0, 7); c.fill();
+    c.fillStyle = '#3d2a8c'; c.fillRect(0, 430, 460, 70);
+    c.save();
+    c.translate(230, 190 + Math.sin(now / 300) * 4);
+    c.scale(62, 62);
+    drawChicken(c, trying, false);
+    c.restore();
+  }
+
+  /* ===== MENUS ===== */
+  function showMenu(title, message, buttons, extra) {
+    $('cheer').textContent = cheer;
+    $('cheer').hidden = !cheer;
+    cheer = ''; earned = [];
+    $('menu-title').textContent = title;
+    $('message').textContent = message;
+    $('extra').replaceChildren(...(extra ? [extra] : []));
+    $('extra').hidden = !extra;
+    $('colors').hidden = true;
+    $('help').hidden = true;
+    $('buttons').replaceChildren(...Object.entries(buttons).map(([label, action]) => {
+      const button = document.createElement('button');
+      button.textContent = label;
+      button.addEventListener('click', action);
+      return button;
+    }));
+    $('big-text').textContent = '';
+    $('menu').hidden = false;
+  }
+
+  function showHome() {
+    state = 'menu';
+    mode = 'quick';
+    loadTrack(TRACKS[0]);
+    setUpRace();
+    const { trophies, worldWins, galaxyWins } = save;
+    const wins = cupOpen('galaxy') ? `Trophies: ${trophies} • World wins: ${worldWins} • Galaxy wins: ${galaxyWins}`
+      : cupOpen('world') ? `World wins: ${worldWins} (get ${GALAXY_WORLD_WINS} to go to the Galaxy!)`
+      : `Trophies: ${trophies} (get ${WORLDS_TROPHIES} to go to Worlds!)`;
+    showMenu('Chicken Chase', `Skill points: ${save.skill} • ${wins}`,
+      { 'Quick race': startQuick, ...Object.fromEntries(cupButtons()), [cupOpen('world') ? 'Practice' : 'Practice arena']: startPractice, 'Garage': showGarage, 'Dressing room': showDressingRoom }, makeBadges());
+    $('colors').hidden = false;
+    $('help').hidden = false;
+  }
+
+  /* ===== DRIVING ===== */
+  const boost = () => track.space ? ROCKET_BOOST : 1;
+  const pace = car => car.speed * (car.turbo > 0 ? RING_BOOST : 1);       // speed with the ring boost added
+
+  // Boost rings: one every 200 pieces of the way through space, on the left, middle, or right.
+  // Gives back where it is from side to side, or null if there's no ring here.
+  const RING_SIZE = 0.36;
+  const ringAt = i => track.space && i % 200 === 100 && i < PIECES - 30 ? [-0.55, 0, 0.55][Math.floor(mix(i, 23.7) * 3)] : null;
+
+  // Did this rocket just fly through a ring?
+  function checkRings(car, oldZ, dt) {
+    car.turbo = Math.max(0, car.turbo - dt);
+    for (let n = Math.floor(oldZ / PIECE) + 1; n <= Math.floor(car.z / PIECE); n++) {
+      const ring = ringAt(wrap(n));
+      if (ring === null || Math.abs(car.x - ring) > RING_SIZE) continue;
+      car.turbo = RING_TIME;
+      if (car === me && state === 'race') { beep(520, 0.15); beep(1040, 0.4); }
+    }
+  }
+
+  function update(dt) {
+    if (state === 'countdown') {
+      const before = Math.ceil(countdown);
+      countdown -= dt;
+      if (countdown <= 0) { state = 'race'; beep(880, 0.5); }
+      else if (Math.ceil(countdown) < before) beep(440);
+    }
+    if (state !== 'race' && state !== 'finished') return;
+
+    if (state === 'race') { clock += dt; driveMe(dt); }
+    else me.speed = Math.max(0, me.speed - 5000 * dt);   // roll to a stop
+
+    const oldZ = me.z;
+    me.z += pace(me) * boost() * dt;
+    checkRings(me, oldZ, dt);
+    if (state === 'race') grabItems(oldZ);
+    for (const r of racers) driveRacer(r, dt);
+    if (state === 'race') bumpCars();
+    bump = Math.max(0, bump - dt);
+    rush += ((me.turbo > 0 ? 1 : 0) - rush) * Math.min(1, dt * 6);
+    if (state !== 'race') return;
+    if (mode === 'practice') { if (clock >= PRACTICE_TIME) finishPractice(); }
+    else if (me.z >= laps * LAP) finishRace();
+  }
+
+  // Did we drive through any stars or cones?
+  function grabItems(oldZ) {
+    for (const item of items) {
+      if (item.z <= oldZ || item.z > me.z) continue;
+      const hit = Math.abs(item.x - me.x) < (item.kind === 'star' ? 0.3 : 0.2);
+      if (item.kind === 'star' && hit) {
+        item.gone = true;
+        stars++; streak++;
+        if (streak % 10 === 0) { bonus += 5; beep(1320, 0.3); }     // 10 in a row!
+        else beep(700 + streak % 10 * 40, 0.08);
+      } else if (item.kind === 'star') {
+        streak = 0;
+      } else if (hit) {
+        item.gone = true;
+        streak = 0;
+        me.speed *= 0.4;
+        bump = 0.3;
+        beep(110, 0.15);
+      }
+    }
+  }
+
+  function driveMe(dt) {
+    const { speed, engine, steering, tires } = save.upgrades;
+    const top = TOP_SPEED * (1 + 0.03 * speed);
+    const gas = keys.ArrowUp || keys.KeyW || keys.touch;
+    const brake = keys.ArrowDown || keys.KeyS;
+    const left = keys.ArrowLeft || keys.KeyA || keys.touch === 'left';
+    const right = keys.ArrowRight || keys.KeyD || keys.touch === 'right';
+    const fast = me.speed / top;
+
+    if (brake) me.speed -= 9000 * dt;
+    else if (gas) me.speed += 4500 * (1 + 0.2 * engine) * (1.1 - fast) * dt;
+    else me.speed -= 2000 * dt;
+
+    // Driving on the grass slows you down
+    if (Math.abs(me.x) > 1 && me.speed > top * (0.4 + 0.07 * tires)) me.speed -= 10000 * (1 + 0.2 * engine) * dt;
+    me.speed = Math.max(0, Math.min(top, me.speed));
+
+    me.x += ((right ? 1 : 0) - (left ? 1 : 0)) * STEERING * (1 + 0.08 * steering) * Math.min(1, fast * 2) * dt;
+    me.x -= bendAt(me.z) * 0.16 * (1 - 0.12 * steering) * fast * fast * dt;      // bends push you outwards
+    me.x = Math.max(-1.7, Math.min(1.7, me.x));
+  }
+
+  function driveRacer(r, dt) {
+    r.speed = Math.min(r.top, r.speed + 3500 * dt);
+    const oldZ = r.z;
+    r.z += pace(r) * boost() * dt;
+    checkRings(r, oldZ, dt);
+    let goal = r.lane + 0.2 * Math.sin(r.z / 9000 + r.top);
+    // Aim for the next boost ring, but not every time
+    for (let n = 1; n < 90 && track.space; n++) {
+      const i = wrap(Math.floor(r.z / PIECE) + n), ring = ringAt(i);
+      if (ring !== null && mix(i, r.top) < RING_AIM) goal = ring + r.lane * 0.2;
+    }
+    // Steer around you when coming up from behind
+    const behind = me.z - r.z;
+    if (behind > 0 && behind < 1500 && Math.abs(r.x - me.x) < 0.4) goal = me.x > 0 ? me.x - 0.6 : me.x + 0.6;
+    r.x += Math.max(-1, Math.min(1, (goal - r.x) * 3)) * dt;
+  }
+
+  function bumpCars() {
+    for (const r of racers) {
+      const ahead = r.z - me.z;
+      if (ahead > 0 && ahead < 350 && Math.abs(r.x - me.x) < 0.25 && pace(me) > pace(r)) {
+        me.turbo = 0;
+        me.speed = r.speed * 0.6;
+        me.x += me.x < r.x ? -0.08 : 0.08;
+        bump = 0.3;
+        beep(110, 0.15);
+      }
+    }
+  }
+
+  /* ===== DRAWING ===== */
+  const EYE_HEIGHT = 1000, ZOOM = 0.84;
+  const BEHIND = 950;          // how far the camera sits behind your car
+  const FAR = 220;             // how many pieces of road we can see
+
+  // Mixed-up numbers from 0 to 1 that are always the same for the same i and n
+  const mix = (i, n) => Math.abs(Math.sin((i + 1) * n) * 9999) % 1;
+
+  function drawOuterSpace(bendShift) {
+    const sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, track.sky[0]); sky.addColorStop(1, track.sky[1]);
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+    for (const [x, y, size] of [[W * 0.25, H * 0.35, 420], [W * 0.75, H * 0.75, 480]]) {       // glowing clouds
+      const glow = ctx.createRadialGradient(x, y, 0, x, y, size);
+      glow.addColorStop(0, track.nebula + '55'); glow.addColorStop(1, track.nebula + '00');
+      ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
+    }
+    ctx.fillStyle = '#fff';
+    for (let i = 0; i < 180; i++) {
+      const size = 1 + i % 3;
+      ctx.fillRect((mix(i, 12.9) * W + bendShift * 0.3 + W) % W, mix(i, 78.2) * H, size, size);
+    }
+    const { color, spots, ring } = track.planet, x = W * 0.78 + bendShift * 0.4, y = H * 0.27, size = 95;
+    const { oval } = brushes(ctx);
+    oval(color, x, y, size);
+    if (spots) for (const [sx, sy, r] of [[-0.4, -0.35, 0.22], [0.3, -0.1, 0.3], [-0.25, 0.45, 0.16], [0.45, -0.6, 0.12], [0.3, 0.6, 0.14]]) oval(spots, x + sx * size, y + sy * size, r * size);
+    if (ring) {
+      ctx.strokeStyle = ring; ctx.lineWidth = 13;
+      ctx.beginPath(); ctx.ellipse(x, y, size * 1.8, size * 0.4, -0.3, -0.5, Math.PI + 0.5); ctx.stroke();
+    }
+  }
+
+  // One piece of the way through space: asteroids on both sides, boost rings, and dust zooming past
+  function drawSpacePiece(i, a, far, ra) {
+    // Dust: the faster you go, the longer the streaks
+    ctx.strokeStyle = me.turbo > 0 ? 'rgba(165,216,255,0.7)' : 'rgba(255,255,255,0.5)';
+    ctx.lineWidth = Math.max(1, ra * 0.004);
+    const streak = 0.04 + 0.6 * pace(me) / TOP_SPEED / RING_BOOST, rf = far.scale * ROAD;
+    ctx.beginPath();
+    for (let k = 0; k < 2; k++) {
+      const dustX = mix(i, 33.7 + k) * 6 - 3, dustY = mix(i, 51.3 + k) * 2.6 - 0.8;
+      const x1 = a.x + ra * dustX, y1 = a.y - ra * dustY, x2 = far.x + rf * dustX, y2 = far.y - rf * dustY;
+      ctx.moveTo(x1, y1); ctx.lineTo(x1 + (x2 - x1) * streak, y1 + (y2 - y1) * streak);
+    }
+    ctx.stroke();
+    if (i % 5 === 0) {
+      for (const side of [-1, 1]) {
+        const n = i * 2 + side, size = ra * (0.26 + 0.2 * mix(n, 17.3));
+        drawAsteroid(a.x + side * (ra * 1.05 + size * 0.5), a.y + ra * (mix(n, 41.9) - 0.5) * 0.16, size, mix(n, 63.1) * 6);
+      }
+    }
+    const ring = ringAt(i);
+    if (ring !== null) drawRing(a.x + ra * ring, a.y - ra * 0.11, ra * RING_SIZE);
+  }
+
+  // Lines shooting out from the middle of the screen when you go fast
+  function drawSpeedLines() {
+    const fast = pace(me) / TOP_SPEED;
+    if (fast < 0.5) return;
+    const time = performance.now() / 1000;
+    ctx.strokeStyle = rush > 0.3 ? '#a5d8ff' : '#fff';
+    ctx.lineCap = 'round';
+    for (let k = 0; k < 44; k++) {
+      const angle = mix(k, 12.9) * 2 * Math.PI, trip = (time * (1 + mix(k, 45.1)) * 1.3 + mix(k, 78.2)) % 1;
+      const from = 300 + 550 * trip, to = from + (30 + 130 * trip) * (fast - 0.3 + rush);
+      ctx.globalAlpha = Math.min(0.6, (fast - 0.5) * 0.4 + rush * 0.3) * trip;
+      ctx.lineWidth = 1 + 3 * trip;
+      ctx.beginPath();
+      ctx.moveTo(W / 2 + Math.cos(angle) * from, H * 0.5 + Math.sin(angle) * from * 0.75);
+      ctx.lineTo(W / 2 + Math.cos(angle) * to, H * 0.5 + Math.sin(angle) * to * 0.75);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1; ctx.lineCap = 'butt';
+  }
+
+  function drawRing(x, y, r) {
+    for (const [color, width] of [['#ffd43b44', 0.3], ['#ffd43b', 0.12], ['#fff9db', 0.04]]) {
+      ctx.strokeStyle = color; ctx.lineWidth = r * width;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke();
+    }
+  }
+
+  function drawAsteroid(x, y, size, turn) {
+    if (x < -size || x > W + size) return;
+    const { shape, oval } = brushes(ctx), [dark, light] = track.asteroids;
+    ctx.save();
+    ctx.translate(x, y); ctx.rotate(turn); ctx.scale(size, size);
+    shape(dark, [-0.5, -0.05], [-0.36, -0.36], [0, -0.46], [0.36, -0.32], [0.5, 0.04], [0.26, 0.4], [-0.18, 0.44]);
+    shape(light, [-0.5, -0.05], [-0.36, -0.36], [0, -0.46], [0.36, -0.32], [0.14, 0.02], [-0.2, 0.12]);
+    oval(dark, -0.14, -0.18, 0.11, 0.08); oval(light, 0.18, 0.2, 0.08, 0.06);
+    ctx.restore();
+  }
+
+  function drawSky(bendShift) {
+    if (track.space) return drawOuterSpace(bendShift);
+    const sky = ctx.createLinearGradient(0, 0, 0, H * 0.6);
+    sky.addColorStop(0, track.sky[0]); sky.addColorStop(1, track.sky[1]);
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = track.sun;
+    ctx.beginPath(); ctx.arc(W * 0.8, H * 0.16, 50, 0, 7); ctx.fill();
+    ctx.fillStyle = track.mountains;
+    for (let i = -1; i < 7; i++) {
+      const x = i * 260 + bendShift;
+      ctx.beginPath(); ctx.moveTo(x - 220, H * 0.62); ctx.lineTo(x, H * (i % 2 ? 0.33 : 0.38)); ctx.lineTo(x + 220, H * 0.62); ctx.fill();
+    }
+    ctx.fillStyle = track.ground[0]; ctx.fillRect(0, H * 0.6, W, H);
+  }
+
+  // A slice of road (or grass) between two lines: middle, half-width, and height of each
+  function slice(color, x1, w1, y1, x2, w2, y2) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x1 - w1, y1); ctx.lineTo(x2 - w2, y2); ctx.lineTo(x2 + w2, y2); ctx.lineTo(x1 + w1, y1);
+    ctx.fill();
+  }
+
+  function draw() {
+    // In space the camera drops back as you speed up, so the rocket shoots ahead
+    const camZ = me.z - BEHIND * (track.space ? 1 + 0.15 * me.speed / TOP_SPEED + 0.35 * rush : 1);
+    const camY = heightAt(me.z) + EYE_HEIGHT;
+    const first = Math.floor(camZ / PIECE);
+    drawSky(60 * Math.sin(2 * Math.PI * me.z / LAP) - me.x * 15);
+
+    // Work out where every line of road lands on the screen
+    const lines = [];
+    let shift = 0, turn = -bends[wrap(first)] * (camZ / PIECE - first);
+    for (let n = 0; n <= FAR; n++) {
+      const z = (first + n) * PIECE;
+      const scale = ZOOM / Math.max(1, z - camZ);
+      lines.push({
+        z, near: z - camZ < 400, scale: scale * W / 2,
+        x: W / 2 + scale * (shift - me.x * ROAD) * W / 2,
+        y: Math.round(H / 2 - scale * (heightAt(z) - camY) * H / 2),
+      });
+      shift += turn; turn += bends[wrap(first + n)];
+    }
+
+    // Paint from far away to close up, so near things cover far things
+    const things = [...racers, me, ...items.filter(i => !i.gone && i.z > camZ && i.z < camZ + FAR * PIECE)];
+    for (let n = FAR - 1; n >= 0; n--) {
+      const a = lines[n], b = lines[n + 1];
+      if (a.near) continue;
+      const i = wrap(first + n), stripe = Math.floor(i / 3) % 2;
+      const ra = a.scale * ROAD, rb = b.scale * ROAD;
+      if (track.space) drawSpacePiece(i, a, lines[Math.min(FAR, n + 4)], ra);
+      else if (a.y > b.y) {
+        ctx.fillStyle = track.ground[stripe ? 0 : 1];
+        ctx.fillRect(0, b.y, W, a.y - b.y + 1);
+        slice(stripe ? '#fff' : '#e63946', a.x, ra * 1.12, a.y + 1, b.x, rb * 1.12, b.y);
+        slice(stripe ? '#62626e' : '#5b5b67', a.x, ra, a.y + 1, b.x, rb, b.y);
+        if (i < 4) {                                     // checkered finish line
+          for (let c = 0; c < 10; c++) {
+            const m = -0.9 + c * 0.2;
+            slice((c + i) % 2 ? '#fff' : '#111', a.x + ra * m, ra * 0.1, a.y + 1, b.x + rb * m, rb * 0.1, b.y);
+          }
+        } else if (stripe) {
+          for (const m of [-0.33, 0.33]) slice('#fff', a.x + ra * m, ra * 0.015, a.y + 1, b.x + rb * m, rb * 0.015, b.y);
+        }
+      }
+      if (i % 9 === 0 && track.plant) drawPlant(a.x + ra * (i % 2 ? 1 : -1) * ((track.space ? 2.3 : 1.5) + (i * 7 % 10) / 8), a.y - (track.space ? ra * (mix(i, 7.7) * 1.6 - 0.5) : 0), a.scale * 1500);
+      if (i === 0) drawBanner(a.x, a.y, ra);
+      for (const thing of things) {
+        if (thing.z < a.z || thing.z >= b.z) continue;
+        // Find the exact spot between the two lines
+        const scale = ZOOM / (thing.z - camZ) * W / 2;
+        const t = (a.scale - scale) / (a.scale - b.scale);
+        const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
+        const thingX = x + scale * ROAD * thing.x;
+        if (thing.kind === 'star') drawStar(thingX, y - scale * 260, scale * 190);
+        else if (thing.kind === 'cone') drawCone(thingX, y, scale * 300);
+        else drawCar(thingX, y, scale * 480, thing);
+      }
+    }
+    if (track.space) drawSpeedLines();
+  }
+
+  function drawPlant(x, y, size) {
+    if (x < -size || x > W + size) return;
+    const [dark, light] = track.leaves;
+    const box = (color, left, top, width, height) => {
+      ctx.fillStyle = color; ctx.fillRect(x + left * size, y + top * size, width * size, height * size);
+    };
+    if (track.plant === 'cactus') {
+      box(dark, -0.07, -0.75, 0.14, 0.75);
+      box(dark, -0.27, -0.42, 0.54, 0.1);
+      box(dark, -0.27, -0.6, 0.1, 0.25);
+      box(dark, 0.17, -0.65, 0.1, 0.3);
+      return;
+    }
+    if (track.plant === 'crystal') {
+      const shape = (color, ...points) => {
+        ctx.fillStyle = color; ctx.beginPath();
+        for (const [px, py] of points) ctx.lineTo(x + px * size, y + py * size);
+        ctx.fill();
+      };
+      shape(dark, [0, 0.1], [-0.2, -0.35], [0, -0.9], [0.2, -0.35]);
+      shape(light, [0, 0.1], [-0.2, -0.35], [0, -0.9]);
+      return;
+    }
+    if (track.plant === 'flag') {
+      box('#eee', -0.02, -1, 0.04, 1);
+      ctx.fillStyle = x < W / 2 ? dark : light;
+      ctx.beginPath(); ctx.moveTo(x, y - size); ctx.lineTo(x + size * 0.45, y - size * 0.83); ctx.lineTo(x, y - size * 0.66); ctx.fill();
+      return;
+    }
+    box('#6b4423', -0.06, -0.4, 0.12, 0.4);
+    ctx.fillStyle = dark; ctx.beginPath(); ctx.arc(x, y - size * 0.7, size * 0.36, 0, 7); ctx.fill();
+    ctx.fillStyle = light; ctx.beginPath(); ctx.arc(x - size * 0.06, y - size * 0.78, size * 0.24, 0, 7); ctx.fill();
+  }
+
+  function drawStar(x, y, r) {
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const angle = Math.PI * (i / 5 - 0.5), far = i % 2 ? r * 0.45 : r;
+      ctx.lineTo(x + Math.cos(angle) * far, y + Math.sin(angle) * far);
+    }
+    ctx.closePath();
+    ctx.fillStyle = '#ffd93d'; ctx.fill();
+    ctx.strokeStyle = '#b36b00'; ctx.lineWidth = r * 0.12; ctx.stroke();
+  }
+
+  function drawCone(x, y, w) {
+    ctx.fillStyle = '#d9480f'; ctx.fillRect(x - w * 0.5, y - w * 0.12, w, w * 0.12);
+    slice('#ff6b1a', x, w * 0.36, y - w * 0.1, x, w * 0.06, y - w * 1.1);
+    slice('#fff', x, w * 0.25, y - w * 0.45, x, w * 0.17, y - w * 0.7);
+  }
+
+  function drawBanner(x, y, r) {
+    ctx.fillStyle = '#333';
+    if (!track.space) {                                  // posts to hold it up
+      ctx.fillRect(x - r * 1.2, y - r * 1.1, r * 0.06, r * 1.1);
+      ctx.fillRect(x + r * 1.14, y - r * 1.1, r * 0.06, r * 1.1);
+    }
+    ctx.fillStyle = '#c1121f'; ctx.fillRect(x - r * 1.2, y - r * 1.2, r * 2.4, r * 0.35);
+    ctx.fillStyle = '#fff'; ctx.font = `900 ${r * 0.25}px "Arial Black", Arial`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(mode === 'practice' ? 'PRACTICE' : 'FINISH', x, y - r * 1.02);
+  }
+
+  // A rocket seen from behind, which gets drawn instead of a car in space.
+  function drawRocket(w, car) {
+    const { shape, oval } = brushes(ctx);
+    ctx.save();
+    ctx.scale(w, w);
+    for (const side of [-1, 1]) {                        // fins
+      shape(car.color, [side * 0.18, -0.48], [side * 0.58, -0.2], [side * 0.58, -0.02], [side * 0.18, -0.2]);
+      shape('rgba(0,0,0,0.3)', [side * 0.5, -0.257], [side * 0.58, -0.2], [side * 0.58, -0.02], [side * 0.5, -0.056]);
+    }
+    oval('#f1f3f5', 0, -0.36, 0.27);                     // body
+    oval(car.color, 0, -0.36, 0.23);
+    oval('#343a40', 0, -0.36, 0.17);                     // engine
+    const turbo = car.turbo > 0;                         // blue fire when boosting!
+    const power = (turbo ? 0.05 : 0) + 0.06 + 0.07 * car.speed / TOP_SPEED + 0.012 * Math.sin(performance.now() / 35 + car.x * 9);
+    oval(turbo ? '#1c7ed6' : '#ff6b1a', 0, -0.36 + power * 0.4, power * 1.25, power * 1.6);     // fire!
+    oval(turbo ? '#74c0fc' : '#ffd43b', 0, -0.36 + power * 0.25, power * 0.85, power * 1.1);
+    oval('#fff', 0, -0.36, power * 0.45);
+    ctx.restore();
+  }
+
+  // An F1 car seen from behind, which everybody drives in the World Championship.
+  function drawF1(w, car) {
+    const { shape, oval, box } = brushes(ctx);
+    ctx.save();
+    ctx.scale(w, w);
+    box('#15151c', -0.44, -0.12, 0.88, 0.07, 0.02);      // floor
+    for (const side of [-1, 1]) {
+      shape('#3b3b47', [side * 0.12, -0.27], [side * 0.4, -0.23], [side * 0.4, -0.2], [side * 0.12, -0.21]);     // bars that hold the wheels
+      shape(car.color, [0, -0.36], [side * 0.22, -0.33], [side * 0.29, -0.12], [0, -0.12]);                      // side pods
+    }
+    shape(car.color, [-0.09, -0.58], [0.09, -0.58], [0.17, -0.12], [-0.17, -0.12]);                              // engine cover
+    shape('rgba(0,0,0,0.25)', [-0.12, -0.24], [0.12, -0.24], [0.15, -0.12], [-0.15, -0.12]);
+    for (const side of [-1, 1]) {                        // big fat wheels
+      const left = side < 0 ? -0.58 : 0.32;
+      box('#111116', left, -0.35, 0.26, 0.36, 0.06);
+      box('#2b2b34', left + 0.04, -0.34, 0.18, 0.34, 0.03);
+      box('#ffd43b', side * 0.565 - 0.01, -0.28, 0.02, 0.22, 0.01);                                              // yellow tire stripe
+    }
+    box('#15151c', -0.13, -0.46, 0.03, 0.3);             // posts that hold up the wing
+    box('#15151c', 0.1, -0.46, 0.03, 0.3);
+    box(car.color, -0.42, -0.54, 0.84, 0.1, 0.02);       // big back wing
+    box('rgba(0,0,0,0.3)', -0.42, -0.475, 0.84, 0.035, 0.01);
+    for (const side of [-1, 1]) box('#15151c', side * 0.43 - 0.025, -0.58, 0.05, 0.25, 0.015);
+    oval('#55555f', 0, -0.25, 0.05);                     // exhaust pipe
+    oval('#0b0b0f', 0, -0.25, 0.032);
+    box('#ff2b3d', -0.035, -0.17, 0.07, 0.06, 0.015);    // red light
+    ctx.restore();
+  }
+
+  // A car seen from behind. w is how wide it is on the screen.
+  function drawCar(x, y, w, car) {
+    const box = (color, left, top, width, height, round) => {
+      ctx.fillStyle = color;
+      ctx.beginPath(); ctx.roundRect(left * w, top * w, width * w, height * w, round * w); ctx.fill();
+    };
+    ctx.save();
+    ctx.translate(x, y);
+    if (car === me) {
+      if (bump) ctx.translate(Math.sin(bump * 80) * w * 0.03, 0);
+      const lean = (keys.ArrowRight || keys.KeyD || keys.touch === 'right' ? 1 : 0) - (keys.ArrowLeft || keys.KeyA || keys.touch === 'left' ? 1 : 0);
+      if (state === 'race') ctx.rotate(lean * 0.04);
+    }
+    ctx.fillStyle = track.space ? 'transparent' : 'rgba(0,0,0,0.3)';     // no shadows in space
+    ctx.beginPath(); ctx.ellipse(0, 0, w * 0.55, w * 0.07, 0, 0, 7); ctx.fill();
+    if (track.space) drawRocket(w, car);
+    else if (track.f1) drawF1(w, car);
+    else {
+      box('#1a1a1a', -0.48, -0.24, 0.2, 0.25, 0.04);       // wheels
+      box('#1a1a1a', 0.28, -0.24, 0.2, 0.25, 0.04);
+      box(car.color, -0.32, -0.56, 0.64, 0.3, 0.1);        // roof
+      box('#bfe6ff', -0.26, -0.51, 0.52, 0.17, 0.05);      // back window
+      box(car.color, -0.5, -0.36, 1, 0.27, 0.07);          // body
+      box('rgba(0,0,0,0.25)', -0.5, -0.16, 1, 0.08, 0.03); // bumper
+      box('#9d0010', -0.45, -0.3, 0.15, 0.09, 0.03);       // lights
+      box('#9d0010', 0.3, -0.3, 0.15, 0.09, 0.03);
+      box('rgba(0,0,0,0.75)', -0.56, -0.47, 1.12, 0.05, 0.02); // spoiler
+    }
+    ctx.translate(0, -0.73 * w);                         // the driver, riding on top
+    ctx.scale(0.11 * w, 0.11 * w);
+    if (car === me) drawChicken(ctx, save.outfit, true);
+    else drawAnimal(ctx, car.animal);
+    ctx.restore();
+  }
+
+  // Little helpers for drawing the drivers
+  function brushes(c) {
+    const shape = (color, ...points) => {
+      c.fillStyle = color; c.beginPath();
+      for (const [x, y] of points) c.lineTo(x, y);
+      c.closePath(); c.fill();
+    };
+    const oval = (color, x, y, w, h = w) => { c.fillStyle = color; c.beginPath(); c.ellipse(x, y, w, h, 0, 0, 7); c.fill(); };
+    const box = (color, x, y, w, h, round = 0) => { c.fillStyle = color; c.beginPath(); c.roundRect(x, y, w, h, round); c.fill(); };
+    const star = (color, x, y, r) => shape(color, ...Array.from({ length: 10 }, (_, i) => {
+      const angle = Math.PI * (i / 5 - 0.5), far = i % 2 ? r * 0.5 : r;
+      return [x + Math.cos(angle) * far, y + Math.sin(angle) * far];
+    }));
+    return { shape, oval, box, star };
+  }
+
+  // The other drivers, seen from behind. Heads are the same size and place as the chicken's.
+  function drawAnimal(c, animal) {
+    const { shape, oval } = brushes(c);
+    const color = { fox: '#e8590c', bunny: '#e9ecef', pig: '#f783ac', frog: '#51cf66', cat: '#25252f' }[animal];
+    const line = (color, width, ...curve) => {
+      c.strokeStyle = color; c.lineWidth = width; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(curve[0], curve[1]); c.bezierCurveTo(...curve.slice(2)); c.stroke();
+    };
+    // Tails
+    if (animal === 'fox') {
+      line(color, 0.75, 0.9, 1.5, 2.2, 1.5, 2.3, 0.6, 2, -0.1);
+      line('#fff', 0.6, 2.13, 0.15, 2.1, 0, 2.05, -0.1, 1.95, -0.3);
+    }
+    if (animal === 'cat') line(color, 0.3, 0.8, 1.5, 2.4, 1.6, 1.3, 0.1, 2.1, -0.7);
+    if (animal === 'pig') line('#e64980', 0.2, 0.9, 1.4, 2.6, 1.3, 1.5, 0.3, 1.5, 1.1);
+
+    shape(color, [-0.8, 0.3], [0.8, 0.3], [1, 1.75], [-1, 1.75]);              // neck
+    for (const side of [-1, 1]) {                                              // ears
+      if (animal === 'fox') {
+        shape(color, [side * 0.15, -0.8], [side * 0.95, -1.9], [side * 1, -0.1]);
+        shape('#2b1a12', [side * 0.64, -1.47], [side * 0.95, -1.9], [side * 0.97, -1.22]);
+      } else if (animal === 'cat') shape(color, [side * 0.15, -0.8], [side * 0.85, -1.65], [side * 1, -0.1]);
+      else if (animal === 'bunny') {
+        oval(color, side * 0.42, -1.65, 0.3, 1.05);
+        oval('#ced4da', side * 0.42, -1.65, 0.12, 0.75);
+      } else if (animal === 'pig') shape('#e64980', [side * 0.25, -0.85], [side * 1.15, -1.35], [side * 1.05, -0.2]);
+      else if (animal === 'frog') {                                            // big eyes on top
+        oval('#fff', side * 0.55, -0.98, 0.33);
+        oval(color, side * 0.55, -0.88, 0.42);
+      }
+    }
+    oval(color, 0, 0, animal === 'frog' ? 1.2 : 1, animal === 'frog' ? 0.95 : 1);
+    if (animal === 'frog') for (const [x, y, size] of [[-0.45, 0, 0.2], [0.35, -0.25, 0.16], [0.2, 0.4, 0.22]]) oval('#2f9e44', x, y, size);
+    else if (animal === 'cat') for (const y of [-0.45, -0.1, 0.25]) line('#5c5c70', 0.12, -0.4, y, -0.2, y + 0.15, 0.2, y + 0.15, 0.4, y);
+    else oval('rgba(0,0,0,0.12)', 0, 0.25, 0.6, 0.5);
+  }
+
+  // The chicken. Its head is a circle at (0, 0) that is 1 big, and everything else is measured from that.
+  // From the back we only draw the head and neck, because the rest is inside the car.
+  function drawChicken(c, outfit, back) {
+    const { shape, oval, box, star } = brushes(c);
+    const { hat, glasses, neck, feathers } = outfit;
+    const color = CLOTHES.feathers.choices.find(f => f.name === feathers).color;
+    const shade = 'rgba(0,0,0,0.13)';
+
+    if (!back) {
+      if (neck === 'Super cape') shape('#c1121f', [-0.8, 1], [0.8, 1], [2.5, 3.8], [-2.5, 3.8]);
+      for (const side of [-1, 1]) {                      // legs and feet
+        box('#f08c00', side * 0.6 - 0.1, 3.3, 0.2, 0.85);
+        box('#f08c00', side * 0.6 - 0.4, 4.05, 0.8, 0.18, 0.09);
+      }
+      oval(color, 0, 2.3, 1.65, 1.4);
+      oval(shade, -1.15, 2.3, 0.35, 0.7); oval(shade, 1.15, 2.3, 0.35, 0.7);   // wings
+    }
+    shape(color, [-0.8, 0.3], [0.8, 0.3], [1, 1.75], [-1, 1.75]);              // neck
+    for (const [x, y] of [[-0.4, -0.95], [0, -1.15], [0.4, -0.95]]) oval('#e03131', x, y, 0.3);   // comb
+    oval(color, 0, 0, 1);
+
+    if (back) {
+      oval(shade, 0, 0.25, 0.6, 0.5);
+      if (glasses !== 'No glasses') box('#222', -1, -0.2, 2, 0.14);
+    } else {
+      oval('#e03131', 0, 0.75, 0.2, 0.32);
+      shape('#ff9f1c', [-0.32, 0.2], [0.32, 0.2], [0, 0.68]);
+      oval('#222', -0.42, -0.1, 0.14, 0.18); oval('#222', 0.42, -0.1, 0.14, 0.18);
+      oval('#fff', -0.38, -0.16, 0.05); oval('#fff', 0.46, -0.16, 0.05);
+      if (glasses === 'Cool shades') {
+        box('#111', -0.95, -0.35, 1.9, 0.14);
+        box('#111', -0.85, -0.35, 0.75, 0.5, 0.14); box('#111', 0.1, -0.35, 0.75, 0.5, 0.14);
+        shape('#666', [-0.7, -0.25], [-0.5, -0.25], [-0.65, 0], [-0.76, 0]); shape('#666', [0.25, -0.25], [0.45, -0.25], [0.3, 0], [0.19, 0]);
+      } else if (glasses === 'Round glasses') {
+        c.strokeStyle = '#7a3e00'; c.lineWidth = 0.09;
+        for (const x of [-0.42, 0.42]) { c.beginPath(); c.arc(x, -0.1, 0.35, 0, 7); c.stroke(); }
+        box('#7a3e00', -0.09, -0.15, 0.18, 0.09);
+      } else if (glasses === 'Star glasses') {
+        box('#d6336c', -0.2, -0.16, 0.4, 0.1);
+        for (const x of [-0.45, 0.45]) { star('#d6336c', x, -0.1, 0.56); star('#ffd6e8', x, -0.1, 0.36); }
+      }
+    }
+
+    if (neck === 'Scarf') {
+      box('#2f7bff', 0.3, 1.1, 0.4, back ? 0.9 : 1.3, 0.1);
+      box('#1f5fd1', -0.98, 0.95, 1.96, 0.42, 0.2);
+    } else if (neck === 'Bow tie' && back) box('#c2255c', -0.93, 1.05, 1.86, 0.2);
+    else if (neck === 'Bow tie') {
+      shape('#c2255c', [0, 1.3], [-0.65, 0.95], [-0.65, 1.65]); shape('#c2255c', [0, 1.3], [0.65, 0.95], [0.65, 1.65]);
+      oval('#8f1a42', 0, 1.3, 0.17);
+    } else if (neck === 'Super cape') {
+      if (back) { shape('#c1121f', [-0.9, 0.95], [0.9, 0.95], [1.7, 3], [-1.7, 3]); star('#ffd93d', 0, 2.05, 0.6); }
+      else box('#c1121f', -0.95, 0.98, 1.9, 0.25, 0.12);
+    } else if (neck === 'Gold medal' && back) box('#2f7bff', -0.93, 1.05, 1.86, 0.2);
+    else if (neck === 'Gold medal') {
+      shape('#2f7bff', [-0.9, 1], [-0.6, 1], [0.12, 2.2], [-0.12, 2.2]); shape('#2f7bff', [0.9, 1], [0.6, 1], [-0.12, 2.2], [0.12, 2.2]);
+      oval('#e09f00', 0, 2.45, 0.46); oval('#ffd93d', 0, 2.45, 0.36); star('#e09f00', 0, 2.45, 0.24);
+    }
+
+    if (hat === 'Party hat') {
+      shape('#ff4fa3', [-0.65, -0.65], [0.65, -0.65], [0, -2.2]);
+      shape('#ffe066', [-0.49, -1.03], [0.49, -1.03], [0.36, -1.33], [-0.36, -1.33]);
+      oval('#26c6da', 0, -2.2, 0.22);
+    } else if (hat === 'Cap') {
+      c.fillStyle = '#1f6fd1'; c.beginPath(); c.arc(0, -0.45, 0.98, Math.PI, 0); c.fill();
+      if (back) oval(color, 0, -0.45, 0.3, 0.25);
+      else box('#134a91', -1.05, -0.55, 2.1, 0.24, 0.12);
+      oval('#134a91', 0, -1.42, 0.12);
+    } else if (hat === 'Cowboy hat') {
+      oval('#8a5a2b', 0, -0.65, 1.7, 0.28);
+      shape('#a06a35', [-0.8, -0.7], [-0.65, -1.7], [0, -1.5], [0.65, -1.7], [0.8, -0.7]);
+      box('#5a3515', -0.8, -0.92, 1.6, 0.22);
+    } else if (hat === 'Top hat') {
+      box('#22222e', -0.7, -2.1, 1.4, 1.5, 0.08);
+      box('#c1121f', -0.7, -1.05, 1.4, 0.28);
+      box('#22222e', -1.2, -0.8, 2.4, 0.22, 0.1);
+    } else if (hat === 'Wizard hat') {
+      shape('#5f3dc4', [-0.85, -0.6], [0.85, -0.6], [0.3, -2], [0.65, -2.6], [-0.15, -2.1]);
+      oval('#4c2ea3', 0, -0.62, 1.4, 0.22);
+      star('#ffd93d', -0.2, -1.1, 0.24); star('#ffd93d', 0.2, -1.65, 0.18);
+    } else if (hat === 'Crown') {
+      shape('#ffc300', [-0.8, -0.55], [-0.95, -1.7], [-0.42, -1.2], [0, -1.9], [0.42, -1.2], [0.95, -1.7], [0.8, -0.55]);
+      oval('#e03131', 0, -0.88, 0.16); oval('#2f7bff', -0.48, -0.85, 0.12); oval('#2f7bff', 0.48, -0.85, 0.12);
+    }
+  }
+
+  function drawHud() {
+    $('hud').style.visibility = state === 'menu' ? 'hidden' : 'visible';
+    if (state === 'finished') return;
+    const practice = mode === 'practice';
+    $('hud-place').textContent = practice ? '★ ' + (stars + bonus) : placeName(myPlace()) + ' of ' + (racers.length + 1);
+    $('hud-lap').textContent = practice ? 'Streak ' + streak : 'Lap ' + Math.max(1, Math.min(laps, Math.floor(me.z / LAP) + 1)) + '/' + laps;
+    $('hud-time').textContent = niceTime(practice ? Math.max(0, PRACTICE_TIME - clock) : clock);
+    $('hud-speed').textContent = track.space
+      ? (Math.round(pace(me) / TOP_SPEED * ROCKET_KPH / 100) * 100).toLocaleString('en-US') + ' kph'
+      : Math.round(me.speed / TOP_SPEED * 200) + ' mph';
+    $('big-text').textContent = state === 'countdown' ? Math.ceil(countdown) : state === 'race' && clock < 1 ? 'GO!' : '';
+  }
+
+  /* ===== SOUND ===== */
+  let audio, engine, engineVolume, muted = false;
+
+  function startSound() {
+    if (audio) return;
+    audio = new AudioContext();
+    engine = audio.createOscillator();
+    engineVolume = audio.createGain();
+    engine.type = 'sawtooth';
+    engineVolume.gain.value = 0;
+    engine.connect(engineVolume).connect(audio.destination);
+    engine.start();
+  }
+
+  function beep(pitch, length = 0.2) {
+    if (!audio || muted) return;
+    const note = audio.createOscillator(), volume = audio.createGain();
+    note.type = 'square';
+    note.frequency.value = pitch;
+    volume.gain.setValueAtTime(0.08, audio.currentTime);
+    volume.gain.linearRampToValueAtTime(0, audio.currentTime + length);
+    note.connect(volume).connect(audio.destination);
+    note.start(); note.stop(audio.currentTime + length);
+  }
+
+  function engineSound() {
+    if (!audio) return;
+    engine.frequency.value = 45 + 110 * me.speed / TOP_SPEED;
+    engineVolume.gain.value = !muted && (state === 'race' || state === 'countdown') ? 0.025 : 0;
+  }
+
+  /* ===== BUTTONS AND KEYS ===== */
+  for (const [name, color] of Object.entries(CAR_COLORS)) {
+    const button = document.createElement('button');
+    button.style.background = color;
+    button.setAttribute('aria-label', name + ' car');
+    button.setAttribute('aria-pressed', name === save.color);
+    button.addEventListener('click', () => {
+      save.color = name;
+      saveGame();
+      me.color = color;
+      for (const b of $('colors').children) b.setAttribute('aria-pressed', b === button);
+    });
+    $('colors').append(button);
+  }
+
+  document.addEventListener('keydown', e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    keys[e.code] = true;
+    if (e.code.startsWith('Arrow')) e.preventDefault();
+    if (e.code === 'KeyM' && !e.repeat) muted = !muted;
+    if (e.code === 'Escape') {
+      // Quitting in the middle of a race ends your winning streak
+      if (state === 'race' && mode !== 'practice') { save.winsInARow = 0; saveGame(); }
+      showHome();
+    }
+  });
+  document.addEventListener('keyup', e => { keys[e.code] = false; });
+  window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+
+  // Touch screens: gas is always on after the first touch, hold a side to steer
+  canvas.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'mouse') keys.touch = e.clientX < innerWidth / 2 ? 'left' : 'right';
+  });
+  for (const name of ['pointerup', 'pointercancel']) {
+    window.addEventListener(name, () => { if (keys.touch) keys.touch = 'gas'; });
+  }
+
+  /* ===== GO! This runs over and over, about 60 times a second ===== */
+  let last = 0;
+  function frame(now) {
+    update(Math.min(0.05, (now - last) / 1000));
+    last = now;
+    draw(); drawHud(); drawMirror(now); engineSound();
+    requestAnimationFrame(frame);
+  }
+  showHome();
+  requestAnimationFrame(frame);
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900">
+<rect width="1600" height="900" fill="#c92c3d"/><path d="M800 0H1600V900H680Z" fill="#1f6fb2"/>
+<g stroke="#3a1c10" stroke-width="14" stroke-linejoin="round">
+<path d="M150 380 Q330 290 520 380 L350 760Z" fill="#ffd257"/><path d="M130 390 Q330 260 540 390 L520 430 Q330 330 150 430Z" fill="#c9803a"/>
+<circle cx="290" cy="500" r="32" fill="#c0392b"/><circle cx="400" cy="560" r="28" fill="#c0392b"/>
+<path d="M1040 700 A220 220 0 0 1 1480 700Z" fill="#f2b84b"/><path d="M1050 590 q40-100 90-60 q30-90 100-50 q60-50 110 20 q80-20 90 80" fill="#6cbf4b"/>
+<path d="M500 560 L690 540" stroke-width="30"/><circle cx="720" cy="540" r="58" fill="#ff5a4e"/>
+<path d="M1050 600 L900 545" stroke-width="30"/><circle cx="870" cy="540" r="58" fill="#4db5ff"/></g>
+<path d="M795 380l25 85 80-40-40 80 85 25-85 25 40 80-80-40-25 85-25-85-80 40 40-80-85-25 85-25-40-80 80 40z" fill="#ffe45c"/>
+<g fill="#3a1c10"><circle cx="315" cy="450" r="13"/><circle cx="385" cy="450" r="13"/><circle cx="1180" cy="620" r="13"/><circle cx="1250" cy="620" r="13"/></g>
+<text x="800" y="220" font-family="Arial Black, Arial" font-weight="900" font-size="200" text-anchor="middle" fill="#fff" stroke="#3a1c10" stroke-width="24" paint-order="stroke">FOOD FIGHT</text>
+</svg>

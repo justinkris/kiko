@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900">
+<rect width="1600" height="900" fill="#48b6c9"/><path d="M0 760H1600V900H0Z" fill="#7cc04f"/>
+<g stroke="#24303a" stroke-width="14" stroke-linejoin="round">
+<path d="M1130 330V480M1390 330V480"/><ellipse cx="1260" cy="230" rx="270" ry="120" fill="#e08a3c"/><path d="M1060 460H1460L1390 570H1130Z" fill="#8a5a34"/>
+<path d="M1110 170h80v70h-80z" fill="#ffe9a8"/><path d="M1260 570V650" fill="none"/>
+<path d="M370 420Q250 260 310 210Q390 250 390 420Q430 220 500 230Q530 330 410 430" fill="#55a84a"/>
+<ellipse cx="390" cy="580" rx="210" ry="180" fill="#fff4f9"/><path d="M180 580A210 180 0 0 1 600 580Z" fill="#d85aa6"/>
+<path d="M340 680Q390 730 440 680" fill="none"/></g>
+<circle cx="320" cy="630" r="22" fill="#24303a"/><circle cx="460" cy="630" r="22" fill="#24303a"/>
+<text x="800" y="860" font-family="Arial Black, Arial" font-weight="900" font-size="140" text-anchor="middle" fill="#ffd8ef" stroke="#24303a" stroke-width="24" paint-order="stroke">TURNIP PIRATES</text>
+</svg>
