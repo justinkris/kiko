@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kiko's Games</title>
+<style>
+  /* ===== LOOKS: colors, sizes, and where things go ===== */
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #1b1444; color: #ffd93d;
+    min-height: 100vh; padding: 5vh 24px;
+    display: flex; flex-direction: column; align-items: center;
+    justify-content: safe center; gap: 5vh;
+    font-family: 'Arial Black', Arial, sans-serif;
+  }
+
+  h1 {
+    font-size: clamp(36px, 8vw, 88px); line-height: 1.1; text-align: center;
+    letter-spacing: 3px; text-shadow: 5px 5px 0 #7a3fd1;
+  }
+
+  #games { display: flex; flex-wrap: wrap; justify-content: center; gap: 28px; width: 100%; max-width: 1300px; }
+
+  /* Each game is one big picture button */
+  .game {
+    width: 400px; max-width: 100%;
+    border: 6px solid #fff; border-radius: 24px; overflow: hidden;
+    transition: transform 0.15s, border-color 0.15s;
+  }
+  .game img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+  .game:hover, .game:focus-visible { transform: scale(1.05); border-color: #ffd93d; outline: none; }
+  .game:active { transform: scale(0.98); }
+</style>
+</head>
+<body>
+  <h1>Kiko's Games</h1>
+
+  <!-- To add a game, copy one of these lines and change the folder, picture, and name -->
+  <main id="games">
+    <a class="game" href="bully-puncher/index.html"><img src="images/bully-puncher.png" alt="Bully Puncher"></a>
+    <a class="game" href="monkey-moos/index.html"><img src="monkey-moos/cover.png" alt="Monkey Moos"></a>
+    <a class="game" href="time-travel/index.html"><img src="images/time-travel.png" alt="Time Travel"></a>
+    <a class="game" href="chicken-chase/index.html"><img src="chicken-chase/cover.svg" alt="Chicken Chase"></a>
+    <a class="game" href="stupo-songs/index.html"><img src="stupo-songs/cover.svg" alt="Stupo Songs"></a>
+    <a class="game" href="absurd-trolley-problems/index.html"><img src="absurd-trolley-problems/cover.svg" alt="Absurd Trolley Problems"></a>
+    <a class="game" href="the-cheesyventure/index.html"><img src="the-cheesyventure/cover.svg" alt="The Cheesyventure"></a>
+    <a class="game" href="life-universe-ice-cream/index.html"><img src="life-universe-ice-cream/cover.png" alt="The Answer to Life, the Universe and Ice Cream"></a>
+    <a class="game" href="life-universe-ice-cream-2/index.html"><img src="life-universe-ice-cream-2/cover.png" alt="The Answer 2: The Great Ice Cream Robbery"></a>
+    <a class="game" href="name-that-thing/index.html"><img src="name-that-thing/cover.svg" alt="Name That Thing"></a>
+    <a class="game" href="food-fight/index.html"><img src="food-fight/cover.svg" alt="Food Fight"></a>
+    <a class="game" href="turnip-pirates/index.html"><img src="turnip-pirates/cover.svg" alt="Turnip Pirates"></a>
+    <a class="game" href="late-to-school/index.html"><img src="late-to-school/cover.svg" alt="Late to School"></a>
+  </main>
+</body>
+</html>
